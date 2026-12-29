@@ -1,0 +1,61 @@
+{
+  "name": "aispeech-ASR-pro-1212-hf",
+  "key": "aispeech-asr-pro-1212",
+  "total_parameters": 20390000000,
+  "resident_vram_bf16_gib": 39.01,
+  "peak_vram_bf16_gib": 58.98,
+  "single_process_zero_compile": true,
+  "per_utterance_independent": true,
+  "models": [
+    "AISpeech/aispeech-ASR-1206-hf (+ switchable 158MB Audio-GER-2B-LoRA r=32)",
+    "TheStageAI/thewhisper-large-v3-turbo (static-KV greedy + vectorized forward NLL)",
+    "ibm-granite/granite-speech-5.0-2b (CTC self-speculative + vectorized forward NLL)",
+    "ishiki-labs/ishiki-asr-1.0 (+ parakeet-tdt-0.6b-v3)",
+    "wyz/tfgridnet_for_urgent24 (in-memory TF-GridNetV3 + inline SNR)",
+    "nvidia/RE-USE (9.61M zero-dependency Triton-fused SEMamba, 0.5 OA)",
+    "FunAudioLLM/Fun-CosyVoice3-0.5B (506.1M Qwen2-0.5B + CUDA S3 v3 ONNX READ)",
+    "TIMUSE / Dream-GSR native162m (161.6M NativeAudioDLM + Whisper-v3 enc + SenSE CFM + BigVGAN 24kHz, Tri-Token READ acoustic reference strictly on snr<5dB)"
+  ],
+  "cascade": {
+    "stage1": ["aispeech_asr_1206", "thewhisper_large_v3_turbo_fast_greedy"],
+    "stage2": ["ishiki_asr_1.0", "length_guarded_noise_escalation(dyn<18dB & len>=3 & snr<10dB)"],
+    "stage3_clean": "Quad-Paradigm Bidirectional Bayes-READ (0.6 ARM + 0.6 Granite + 0.4 Whisper + 1.0 READ, len15, T=20, floor=0.30) + Medoid-Pivot WCN",
+    "stage3_noisy": "is_noisy=(snr<8dB or (snr<10dB & dyn<18dB)) | Dual-Domain Bidirectional Bayes-READ (0.08/0.08/0.04+1.0 on raw+RE-USE 0.5, T=12, floor=0.15) + Medoid-Pivot WCN",
+    "stage3_severe_tri_token_dream_gsr": "Pure-PyTorch TIMUSE/Dream-GSR native162m strictly on snr_tfg < 5.0 dB & len(uniq) >= 2, READ acoustic reference ONLY (never decoded into ASR candidates): 0.35*READ(orig) + 0.40*READ(RE-USE 0.5) + 0.25*READ(Dream-GSR), 0.00s clean overhead",
+    "stage3_severe_audio_ger": "Switchable Audio-GER-2B-LoRA strictly on snr_tfg < 5.0 dB (w=2.5, length-guard [0.70, 1.40], 0.00s clean overhead)"
+  },
+  "references": {
+    "SURE-Tagger": "https://arxiv.org/abs/2610.32198",
+    "READ": "https://arxiv.org/abs/2606.04680",
+    "TIMUSE": "https://arxiv.org/abs/2610.34814"
+  },
+  "verified_official_scores": {
+    "hardware": "NVIDIA A800-SXM4-80GB",
+    "scorer": "normalizer.eval_utils.align_manifests",
+    "public7_avg_wer_pct": 4.066,
+    "public7_rounded_avg_wer_pct": 4.07,
+    "test9_avg_wer_pct": 3.463,
+    "public7_pooled_rtfx": 81.63,
+    "public7_avg_rtfx": 62.18,
+    "test9_avg_rtfx": 69.11,
+    "per_dataset": {
+      "ami_cleaned": {"wer": 6.03, "errs": 4968, "ref_words": 82348, "rtfx": 55.46},
+      "earnings22_cleaned_aa_chunked": {"wer": 3.96, "errs": 609, "ref_words": 15396, "rtfx": 24.98},
+      "gigaspeech_cleaned": {"wer": 6.65, "errs": 26400, "ref_words": 397143, "rtfx": 50.11},
+      "spgispeech": {"wer": 1.52, "errs": 14706, "ref_words": 968595, "rtfx": 149.82},
+      "urgent2024": {"wer": 6.24, "errs": 1158, "ref_words": 18545, "rtfx": 9.42},
+      "monsoon_en_in": {"wer": 2.72, "errs": 1329, "ref_words": 48869, "rtfx": 81.66},
+      "voxpopuli_cleaned_aa": {"wer": 1.34, "errs": 239, "ref_words": 17781, "rtfx": 63.83},
+      "urgent2024_clean": {"wer": 3.74, "errs": 693, "ref_words": 18545, "rtfx": 72.20},
+      "librispeech_test_clean": {"wer": 0.89, "errs": 474, "ref_words": 53000, "rtfx": 118.91},
+      "librispeech_test_other": {"wer": 1.81, "errs": 956, "ref_words": 52841, "rtfx": 67.83},
+      "voice_code_bench": {"wer_compound_aligned": 4.42, "wer_data_utils": 5.48, "rtfx": 47.79}
+    }
+  },
+  "licenses_notice": {
+    "aispeech-ASR-1206-hf + Audio-GER-2B-LoRA": "Apache-2.0 (AISpeech)",
+    "TIMUSE / Dream-GSR native162m + SenSE CFM": "SJTU X-LANCE / AISpeech",
+    "Fun-CosyVoice3-0.5B": "Apache-2.0",
+    "nvidia/RE-USE": "NVIDIA Source Code License (NSCLv1, non-commercial)"
+  }
+}
