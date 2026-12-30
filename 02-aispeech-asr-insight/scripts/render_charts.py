@@ -325,7 +325,76 @@ def render_ablation_progression() -> None:
     print(f"Saved {out.name}")
 
 
+def render_self_asr_roi() -> None:
+    """Slide 12: ROI quadrant matrix for self-developed ASR adoption of AISpeech's 3-paper playbook."""
+    fig, ax = plt.subplots(figsize=(6.3, 4.35), dpi=300, facecolor=BG_WHITE)
+    ax.set_facecolor(BG_WHITE)
+
+    # Quadrant background tint
+    ax.axvspan(0.5, 5.0, ymin=0.5, ymax=1.0, color="#FDEBEC", alpha=0.55, zorder=0)  # High ROI
+    ax.axvspan(5.0, 9.6, ymin=0.5, ymax=1.0, color="#EEF3F8", alpha=0.55, zorder=0)  # Core Strategic
+    ax.axvspan(0.5, 5.0, ymin=0.0, ymax=0.5, color="#F5F6F8", alpha=0.60, zorder=0)  # Quick Enable
+    ax.axvspan(5.0, 9.6, ymin=0.0, ymax=0.5, color="#FAFAFB", alpha=0.60, zorder=0)  # Low Priority
+
+    # Quadrant dividers
+    ax.axvline(5.0, color="#BFBFBF", lw=1.0, ls="--", zorder=1)
+    ax.axhline(5.0, color="#BFBFBF", lw=1.0, ls="--", zorder=1)
+
+    # Quadrant labels
+    ax.text(0.8, 9.95, "★ 优先落地（高 ROI · 快见效）", fontsize=7.6, fontweight="bold", color=RED, va="top")
+    ax.text(9.3, 9.95, "◆ 中期核心攻坚", fontsize=7.6, fontweight="bold", color=NAVY, ha="right", va="top")
+    ax.text(0.8, 0.55, "轻量辅助工具", fontsize=7.1, color=GRAY_DARK, va="bottom")
+    ax.text(9.3, 0.55, "慎投 / 延后评估", fontsize=7.1, color=GRAY_MID, ha="right", va="bottom")
+
+    # (name, complexity_x, benefit_y, size, color, offset_xy, ha)
+    items = [
+        ("① SURE 多维诊断\n& 1% 定向选数", 2.35, 8.20, 420, RED, (0, -27), "center"),
+        ("② READ 离线质检\n& 伪标签清洗", 1.85, 6.20, 320, RED, (15, -3), "left"),
+        ("③ 2B 单模型\nREAD-RL (GSPO)", 4.15, 8.55, 460, RED, (0, -28), "center"),
+        ("④ 快一致早退\n& SNR 门控级联", 5.95, 7.65, 360, NAVY, (0, -27), "center"),
+        ("⑤ 合规判别解码 +\n生成验音解耦", 7.80, 6.45, 340, NAVY, (0, -25), "center"),
+        ("⑥ 离线 20B 教师\n蒸馏反哺流式小模型", 8.20, 8.55, 480, NAVY, (0, -28), "center"),
+        ("直接上线 59 GiB\n全量重集成", 8.50, 2.70, 230, GRAY_MID, (-6, 22), "center"),
+    ]
+
+    for label, cx, cy, sz, col, (ox, oy), ha in items:
+        ax.scatter(cx, cy, s=sz, facecolor=col, edgecolor=BG_WHITE, linewidth=1.8, alpha=0.92, zorder=4)
+        ax.annotate(label, (cx, cy), xytext=(ox, oy), textcoords="offset points",
+                    ha=ha, va="center", fontsize=6.9, fontweight="bold" if col != GRAY_MID else "normal",
+                    color="#111111" if col != GRAY_MID else GRAY_DARK,
+                    bbox=dict(boxstyle="round,pad=0.14", facecolor=BG_WHITE, edgecolor="none", alpha=0.78),
+                    zorder=5)
+
+    # Numbered markers inside bubbles
+    nums = ["1", "2", "3", "4", "5", "6", "×"]
+    for (_, cx, cy, _, _, _, _), n in zip(items, nums):
+        ax.text(cx, cy, n, ha="center", va="center", fontsize=8.0, fontweight="bold", color=BG_WHITE, zorder=6)
+
+    ax.set_xlim(0.5, 9.6)
+    ax.set_ylim(0.3, 10.2)
+    ax.set_xlabel("工程实施复杂度 / 算力投入（→ 越高）", fontsize=8.5, fontweight="bold", color=TEXT_DARK, labelpad=6)
+    ax.set_ylabel("业务 WER 改善与抗噪收益（→ 越高）", fontsize=8.5, fontweight="bold", color=TEXT_DARK, labelpad=6)
+    ax.set_xticks([2, 5, 8])
+    ax.set_xticklabels(["低（周级/现成）", "中（月级/训练）", "高（多卡/重构）"], fontsize=7.6, color=TEXT_SUB)
+    ax.set_yticks([2, 5, 8])
+    ax.set_yticklabels(["低", "中", "高"], fontsize=7.8, color=TEXT_SUB)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    ax.spines["left"].set_color("#BFBFBF")
+    ax.spines["bottom"].set_color("#BFBFBF")
+    ax.set_title("自研 ASR 升级举措 ROI 四象限矩阵（按优先级推进）",
+                 fontsize=9.8, fontweight="bold", color="#111111", pad=10, loc="left")
+
+    fig.subplots_adjust(left=0.11, right=0.97, top=0.90, bottom=0.14)
+    out = OUT_DIR / "chart_self_asr_roi.png"
+    fig.savefig(out, dpi=300, facecolor=BG_WHITE)
+    plt.close(fig)
+    print(f"Saved {out.name}")
+
+
 if __name__ == "__main__":
     render_cover_visual()
     render_leaderboard_overview()
     render_ablation_progression()
+    render_self_asr_roi()
+
