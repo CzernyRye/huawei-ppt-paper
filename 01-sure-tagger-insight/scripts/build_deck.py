@@ -1,10 +1,18 @@
 #!/usr/bin/env python3
-"""Build a 12-slide native editable Huawei-style PPTX for SURE-Tagger (arXiv:2610.32198v2)."""
+"""Build a 12-slide plain-Chinese Huawei-style PPTX for SURE-Tagger Paper Insight.
+
+Principles:
+  - Plain, approachable Chinese explanations (no cryptic abbreviations/jargon)
+  - Keep proper nouns (model/paper/dataset names) in natural English
+  - Top navy '一眼看懂｜' banner + bottom red '本页总结｜' bar on EVERY content slide
+  - Cover slide includes '这篇论文讲什么（一眼看懂）' summary box
+  - Strictly ZERO speaker notes (notes_chars == 0)
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Tuple
+from typing import Optional, Sequence, Tuple
 
 from PIL import Image
 from pptx import Presentation
@@ -15,16 +23,11 @@ from pptx.oxml.ns import qn
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
-# ---------------------------------------------------------------------------
-# Paths
-# ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 FIG_DIR = BASE_DIR / "research" / "figures"
 OUT_PPTX = BASE_DIR / "SURE-Tagger_论文深度洞察.pptx"
 
-# ---------------------------------------------------------------------------
 # Huawei Editorial Palette (汇报版)
-# ---------------------------------------------------------------------------
 C_WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 C_BLACK = RGBColor(0x11, 0x11, 0x11)
 C_TEXT = RGBColor(0x26, 0x26, 0x26)
@@ -44,19 +47,21 @@ C_NAVY = RGBColor(0x1F, 0x3A, 0x5F)
 C_NAVY_PALE = RGBColor(0xEE, 0xF3, 0xF8)
 C_NAVY_BORDER = RGBColor(0xC3, 0xD0, 0xDE)
 
-FONT_CN = "Noto Sans CJK SC"
-FONT_MONO = "DejaVu Sans Mono"
+C_GREEN_BG = RGBColor(0xEA, 0xF3, 0xEC)
+C_GREEN_TXT = RGBColor(0x1B, 0x5E, 0x20)
+C_AMBER_BG = RGBColor(0xFE, 0xF6, 0xE7)
+C_AMBER_TXT = RGBColor(0x8A, 0x53, 0x00)
+C_AMBER_BORDER = RGBColor(0xF1, 0xD5, 0xA0)
 
+FONT_CN = "Noto Sans CJK SC"
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 MARGIN_X = 0.48
-CONTENT_W = 13.333 - 2 * MARGIN_X  # 12.373 in
+CONTENT_W = 13.333 - 2 * MARGIN_X
 TOTAL_SLIDES = 12
+FOOTER_DEFAULT = "数据来源：SURE-Tagger 论文（上海交通大学 X-LANCE 实验室 & 思必驰，2026 年，arXiv:2610.32198）"
 
 
-# ---------------------------------------------------------------------------
-# XML / Styling Helpers
-# ---------------------------------------------------------------------------
 def set_east_asian_font(run, font_name: str = FONT_CN) -> None:
     run.font.name = font_name
     rPr = run._r.get_or_add_rPr()
@@ -68,10 +73,24 @@ def set_east_asian_font(run, font_name: str = FONT_CN) -> None:
         el.set("typeface", font_name)
 
 
-def set_cell_border(cell, color_hex: str = "D9D9D9", width_pt: float = 0.6,
+def remove_shadow(shape) -> None:
+    shape.shadow.inherit = False
+    el = shape._element
+    p_style = el.find(qn("p:style"))
+    if p_style is not None:
+        eff_ref = p_style.find(qn("a:effectRef"))
+        if eff_ref is not None:
+            eff_ref.set("idx", "0")
+    spPr = el.find(qn("p:spPr"))
+    if spPr is not None:
+        for old in spPr.findall(qn("a:effectLst")):
+            spPr.remove(old)
+        spPr.append(OxmlElement("a:effectLst"))
+
+
+def set_cell_border(cell, color_hex: str = "D9D9D9", width_pt: float = 0.55,
                     sides: Tuple[str, ...] = ("lnL", "lnR", "lnT", "lnB")) -> None:
-    tc = cell._tc
-    tcPr = tc.get_or_add_tcPr()
+    tcPr = cell._tc.get_or_add_tcPr()
     w = str(int(width_pt * 12700))
     for side in ("lnL", "lnR", "lnT", "lnB"):
         old = tcPr.find(qn(f"a:{side}"))
@@ -93,28 +112,11 @@ def set_cell_border(cell, color_hex: str = "D9D9D9", width_pt: float = 0.6,
         tcPr.append(ln)
 
 
-def set_cell_margins(cell, l: float = 0.06, r: float = 0.06, t: float = 0.035, b: float = 0.035) -> None:
+def set_cell_margins(cell, l: float = 0.055, r: float = 0.055, t: float = 0.025, b: float = 0.025) -> None:
     cell.margin_left = Inches(l)
     cell.margin_right = Inches(r)
     cell.margin_top = Inches(t)
     cell.margin_bottom = Inches(b)
-
-
-def remove_shadow(shape) -> None:
-    shape.shadow.inherit = False
-    el = shape._element
-    # Disable theme default drop shadow (<a:effectRef idx="2"> -> idx="0")
-    p_style = el.find(qn("p:style"))
-    if p_style is not None:
-        eff_ref = p_style.find(qn("a:effectRef"))
-        if eff_ref is not None:
-            eff_ref.set("idx", "0")
-    # Explicitly attach empty <a:effectLst/> to spPr
-    spPr = el.find(qn("p:spPr"))
-    if spPr is not None:
-        for old in spPr.findall(qn("a:effectLst")):
-            spPr.remove(old)
-        spPr.append(OxmlElement("a:effectLst"))
 
 
 def add_rect(slide, x: float, y: float, w: float, h: float,
@@ -126,7 +128,7 @@ def add_rect(slide, x: float, y: float, w: float, h: float,
     sh = slide.shapes.add_shape(stype, Inches(x), Inches(y), Inches(w), Inches(h))
     if rounded:
         try:
-            sh.adjustments[0] = 0.06
+            sh.adjustments[0] = 0.07
         except Exception:
             pass
     if fill is None:
@@ -144,11 +146,11 @@ def add_rect(slide, x: float, y: float, w: float, h: float,
 
 
 def add_textbox(slide, x: float, y: float, w: float, h: float,
-                text: str = "", font_size: float = 10.0,
+                text: str = "", font_size: float = 9.5,
                 bold: bool = False, color: RGBColor = C_TEXT,
                 align: PP_ALIGN = PP_ALIGN.LEFT,
                 valign: MSO_ANCHOR = MSO_ANCHOR.TOP,
-                line_spacing: float = 1.18,
+                line_spacing: float = 1.20,
                 font_name: str = FONT_CN,
                 margin: Tuple[float, float, float, float] = (0.02, 0.02, 0.01, 0.01)):
     tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
@@ -175,7 +177,7 @@ def add_textbox(slide, x: float, y: float, w: float, h: float,
 def add_rich_para(tf, segments: Sequence[Tuple[str, float, bool, RGBColor]],
                   first: bool = False,
                   align: PP_ALIGN = PP_ALIGN.LEFT,
-                  line_spacing: float = 1.2,
+                  line_spacing: float = 1.22,
                   space_before: float = 0.0,
                   space_after: float = 2.0,
                   font_name: str = FONT_CN):
@@ -195,13 +197,12 @@ def add_rich_para(tf, segments: Sequence[Tuple[str, float, bool, RGBColor]],
 
 
 def add_image_fit(slide, img_path: Path, x: float, y: float, w: float, h: float,
-                  pad: float = 0.06,
+                  pad: float = 0.05,
                   frame_border: Optional[RGBColor] = C_BORDER,
                   frame_fill: Optional[RGBColor] = C_WHITE,
                   caption: Optional[str] = None,
-                  caption_h: float = 0.22,
-                  caption_size: float = 7.4):
-    """Draw a subtle frame and center the image inside while strictly preserving aspect ratio."""
+                  caption_h: float = 0.26,
+                  caption_size: float = 7.0):
     box_h = h - (caption_h if caption else 0.0)
     if frame_border is not None or frame_fill is not None:
         add_rect(slide, x, y, w, box_h, fill=frame_fill, border=frame_border, border_pt=0.75)
@@ -227,19 +228,11 @@ def add_image_fit(slide, img_path: Path, x: float, y: float, w: float, h: float,
     return pic
 
 
-def set_notes(slide, notes_text: str) -> None:
-    ns = slide.notes_slide
-    ns.notes_text_frame.text = notes_text
-
-
 def add_chapter_nav(slide, active_idx: int) -> None:
-    """Top-right segmented chapter navigator: 洞察分析 | 技术解构 | 实证与落地."""
-    labels = ["洞察分析", "技术解构", "实证与落地"]
-    seg_w = 0.96
-    seg_h = 0.30
-    total_w = seg_w * 3
-    start_x = 13.333 - MARGIN_X - total_w
-    y = 0.25
+    labels = ["痛点与思路", "原理怎么用", "效果与落地"]
+    seg_w, seg_h = 0.98, 0.30
+    start_x = 13.333 - MARGIN_X - seg_w * 3
+    y = 0.22
     for i, lab in enumerate(labels):
         active = (i == active_idx)
         sh = add_rect(
@@ -262,76 +255,61 @@ def add_chapter_nav(slide, active_idx: int) -> None:
         set_east_asian_font(r)
 
 
-def add_slide_chrome(slide, title: str, subtitle: str, page_num: int,
+def add_slide_chrome(slide, title: str, tldr: str, page_num: int,
+                     takeaway: str,
                      chapter_idx: Optional[int] = None,
-                     viewpoint_label: Optional[str] = None,
-                     viewpoint_text: Optional[str] = None,
-                     footer_source: str = "来源：SURE-Tagger (arXiv:2610.32198v2, ICLR 2027) | 上海交通大学 X-LANCE Lab、思必驰 (AISpeech) 等") -> None:
-    # White canvas background
+                     footer_source: str = FOOTER_DEFAULT) -> None:
     bg = slide.background
     bg.fill.solid()
     bg.fill.fore_color.rgb = C_WHITE
 
-    # Subtle top red hairline (thin, restrained)
     add_rect(slide, 0, 0, 13.333, 0.045, fill=C_RED, border=None)
 
-    # Title area
-    title_w = CONTENT_W - (2.98 if chapter_idx is not None else 0.0)
+    title_w = CONTENT_W - (3.08 if chapter_idx is not None else 0.0)
     add_textbox(
-        slide, MARGIN_X, 0.21, title_w, 0.42,
-        text=title, font_size=15.0, bold=True, color=C_BLACK,
+        slide, MARGIN_X, 0.17, title_w, 0.42,
+        text=title, font_size=14.1, bold=True, color=C_BLACK,
         align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.05,
         margin=(0.0, 0.02, 0.0, 0.0)
     )
     if chapter_idx is not None:
         add_chapter_nav(slide, chapter_idx)
 
-    # Subtitle
-    add_textbox(
-        slide, MARGIN_X, 0.68, CONTENT_W, 0.28,
-        text=subtitle, font_size=9.5, bold=False, color=C_SUB,
-        align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.05,
-        margin=(0.0, 0.0, 0.0, 0.0)
+    sy, sh = 0.65, 0.42
+    add_rect(slide, MARGIN_X, sy, CONTENT_W, sh, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.75)
+    add_rect(slide, MARGIN_X, sy, 0.065, sh, fill=C_NAVY, border=None)
+    tb_top = add_textbox(slide, MARGIN_X + 0.16, sy, CONTENT_W - 0.26, sh,
+                         valign=MSO_ANCHOR.MIDDLE, margin=(0, 0.02, 0, 0))
+    add_rich_para(
+        tb_top.text_frame,
+        [("一眼看懂｜", 9.6, True, C_NAVY), (tldr, 9.4, False, C_BLACK)],
+        first=True, line_spacing=1.10, space_after=0
     )
 
-    # Hairline divider below header
-    add_rect(slide, MARGIN_X, 0.99, CONTENT_W, 0.015, fill=C_BORDER, border=None)
-
-    # Bottom viewpoint callout bar
-    if viewpoint_label and viewpoint_text:
-        vy, vh = 6.60, 0.48
-        add_rect(slide, MARGIN_X, vy, CONTENT_W, vh, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.75)
-        add_rect(slide, MARGIN_X, vy, 0.065, vh, fill=C_RED, border=None)
-        tb = add_textbox(
-            slide, MARGIN_X + 0.17, vy, CONTENT_W - 0.26, vh,
-            valign=MSO_ANCHOR.MIDDLE, margin=(0.0, 0.02, 0.0, 0.0)
-        )
-        add_rich_para(
-            tb.text_frame,
-            [
-                (viewpoint_label, 10.0, True, C_RED),
-                (viewpoint_text, 9.8, False, C_BLACK),
-            ],
-            first=True, line_spacing=1.12, space_after=0
-        )
-
-    # Subtle footer source & slide number
-    add_textbox(
-        slide, MARGIN_X, 7.15, CONTENT_W - 1.0, 0.24,
-        text=footer_source, font_size=7.3, color=C_MUTED,
-        align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0)
-    )
-    add_textbox(
-        slide, 13.333 - MARGIN_X - 0.9, 7.15, 0.9, 0.24,
-        text=f"{page_num} / {TOTAL_SLIDES}", font_size=7.8, color=C_MUTED,
-        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0)
+    vy, vh = 6.60, 0.48
+    add_rect(slide, MARGIN_X, vy, CONTENT_W, vh, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.75)
+    add_rect(slide, MARGIN_X, vy, 0.065, vh, fill=C_RED, border=None)
+    tb_bot = add_textbox(slide, MARGIN_X + 0.17, vy, CONTENT_W - 0.26, vh,
+                         valign=MSO_ANCHOR.MIDDLE, margin=(0, 0.02, 0, 0))
+    add_rich_para(
+        tb_bot.text_frame,
+        [("本页总结｜", 9.6, True, C_RED), (takeaway, 9.2, False, C_BLACK)],
+        first=True, line_spacing=1.12, space_after=0
     )
 
+    add_textbox(slide, MARGIN_X, 7.15, CONTENT_W - 1.0, 0.24,
+                text=footer_source, font_size=7.0, color=C_MUTED,
+                valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_textbox(slide, 13.333 - MARGIN_X - 0.9, 7.15, 0.9, 0.24,
+                text=f"{page_num} / {TOTAL_SLIDES}", font_size=7.8, color=C_MUTED,
+                align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
-def add_red_badge(slide, x: float, y: float, text: str, size: float = 0.25, font_size: float = 9.0):
+
+def add_badge(slide, x: float, y: float, text: str, size: float = 0.26,
+              bg: RGBColor = C_RED, font_size: float = 8.8):
     sh = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(size), Inches(size))
     sh.fill.solid()
-    sh.fill.fore_color.rgb = C_RED
+    sh.fill.fore_color.rgb = bg
     sh.line.fill.background()
     remove_shadow(sh)
     tf = sh.text_frame
@@ -348,8 +326,7 @@ def add_red_badge(slide, x: float, y: float, text: str, size: float = 0.25, font
     return sh
 
 
-def add_arrow_right(slide, x: float, y: float, w: float = 0.22, h: float = 0.16,
-                    color: RGBColor = C_RED):
+def add_arrow_right(slide, x: float, y: float, w: float = 0.20, h: float = 0.14, color: RGBColor = C_RED):
     sh = slide.shapes.add_shape(MSO_SHAPE.RIGHT_ARROW, Inches(x), Inches(y), Inches(w), Inches(h))
     sh.fill.solid()
     sh.fill.fore_color.rgb = color
@@ -358,1426 +335,817 @@ def add_arrow_right(slide, x: float, y: float, w: float = 0.22, h: float = 0.16,
     return sh
 
 
-def add_diamond(slide, x: float, y: float, w: float = 0.22, h: float = 0.22,
-                color: RGBColor = C_RED):
-    sh = slide.shapes.add_shape(MSO_SHAPE.DIAMOND, Inches(x), Inches(y), Inches(w), Inches(h))
-    sh.fill.solid()
-    sh.fill.fore_color.rgb = color
-    sh.line.fill.background()
-    remove_shadow(sh)
+def add_pill(slide, x: float, y: float, w: float, h: float, text: str,
+             fg: RGBColor = C_RED, bg: RGBColor = C_RED_PALE,
+             border: RGBColor = C_RED_MID, font_size: float = 7.4):
+    sh = add_rect(slide, x, y, w, h, fill=bg, border=border, border_pt=0.65, rounded=True)
+    tf = sh.text_frame
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+    tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = Inches(0)
+    p = tf.paragraphs[0]
+    p.alignment = PP_ALIGN.CENTER
+    r = p.add_run()
+    r.text = text
+    r.font.size = Pt(font_size)
+    r.font.bold = True
+    r.font.color.rgb = fg
+    set_east_asian_font(r)
     return sh
 
 
+def style_table_cell(cell, text: str, size: float = 7.8, bold: bool = False,
+                     color: RGBColor = C_TEXT, bg: Optional[RGBColor] = None,
+                     align: PP_ALIGN = PP_ALIGN.CENTER, font_name: str = FONT_CN,
+                     border_hex: str = "D9D9D9", pad_lr: float = 0.045, pad_tb: float = 0.022) -> None:
+    if bg is not None:
+        cell.fill.solid()
+        cell.fill.fore_color.rgb = bg
+    cell.vertical_anchor = MSO_ANCHOR.MIDDLE
+    set_cell_margins(cell, l=pad_lr, r=pad_lr, t=pad_tb, b=pad_tb)
+    set_cell_border(cell, color_hex=border_hex, width_pt=0.55)
+    tf = cell.text_frame
+    tf.word_wrap = True
+    p = tf.paragraphs[0]
+    p.alignment = align
+    p.line_spacing = 1.12
+    r = p.add_run()
+    r.text = text
+    r.font.size = Pt(size)
+    r.font.bold = bold
+    r.font.color.rgb = color
+    set_east_asian_font(r, font_name)
+
+
 # ---------------------------------------------------------------------------
-# Slide Builders (1 to 12)
+# Slide Builders (1–12, Plain Chinese + English Proper Nouns, Zero Notes)
 # ---------------------------------------------------------------------------
 def build_slide_01_cover(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
-    bg = slide.background
-    bg.fill.solid()
-    bg.fill.fore_color.rgb = C_WHITE
+    slide.background.fill.solid()
+    slide.background.fill.fore_color.rgb = C_WHITE
 
-    # Restrained top red bar
     add_rect(slide, 0, 0, 13.333, 0.08, fill=C_RED, border=None)
 
-    # Kicker
-    add_textbox(
-        slide, 0.72, 1.08, 6.2, 0.32,
-        text="ICLR 2027 · 语音表征与数据工程深度解读",
-        font_size=11.0, bold=True, color=C_RED, margin=(0, 0, 0, 0)
-    )
+    add_textbox(slide, 0.72, 0.90, 6.4, 0.30,
+                text="语音论文通俗洞察 · 大白话精简版（arXiv:2610.32198）",
+                font_size=10.3, bold=True, color=C_RED, margin=(0, 0, 0, 0))
 
-    # Main Title
-    tb = add_textbox(slide, 0.72, 1.50, 6.65, 2.00, margin=(0, 0, 0, 0))
-    add_rich_para(
-        tb.text_frame,
-        [("SURE-Tagger 论文深度洞察", 32.0, True, C_BLACK)],
-        first=True, line_spacing=1.12, space_after=8
-    )
-    add_rich_para(
-        tb.text_frame,
-        [("用半结构化语音表征打通\n“标注—评测—选数”闭环", 24.5, True, C_BLACK)],
-        line_spacing=1.22, space_after=0
-    )
+    tb = add_textbox(slide, 0.72, 1.30, 6.45, 1.66, margin=(0, 0, 0, 0))
+    add_rich_para(tb.text_frame, [("SURE-Tagger 论文深度洞察", 29.0, True, C_BLACK)],
+                  first=True, line_spacing=1.14, space_after=6)
+    add_rich_para(tb.text_frame, [("给录音开一张“五维体检单”\n精准找短板、1 小时挑数降错 14.3%", 19.2, True, C_BLACK)],
+                  line_spacing=1.32, space_after=0)
 
-    # Thin Huawei-red accent rule
-    add_rect(slide, 0.72, 3.62, 1.65, 0.055, fill=C_RED, border=None)
+    add_rect(slide, 0.72, 3.04, 1.70, 0.055, fill=C_RED, border=None)
 
-    # Paper English subtitle
-    add_textbox(
-        slide, 0.72, 3.84, 6.55, 0.68,
-        text="Structured Speech Representations for Compositional Evaluation\nand Targeted Data Selection  (arXiv:2610.32198v2)",
-        font_size=11.8, color=C_SUB, line_spacing=1.32, margin=(0, 0, 0, 0)
-    )
+    add_rect(slide, 0.72, 3.28, 6.32, 1.48, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.85)
+    add_rect(slide, 0.72, 3.28, 0.075, 1.48, fill=C_NAVY, border=None)
+    add_textbox(slide, 0.94, 3.38, 5.8, 0.24, text="这篇论文讲什么（一眼看懂）",
+                font_size=9.6, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    add_textbox(slide, 0.94, 3.66, 5.90, 0.98,
+                text="以前给录音贴标签全靠模型“自由写一句话”，漏写了什么根本查不出来，也搞不清模型到底怕哪类录音。SURE-Tagger 给每条录音开一张固定格式的“五维体检单”，看不清就老实写“不确定”，既能把主流语音识别模型的短板扒得清清楚楚，又能在只花 1 小时训练预算时精准挑出最补短板的好数据。",
+                font_size=8.9, color=C_TEXT, line_spacing=1.32, margin=(0, 0, 0, 0))
 
-    # 3 compact thin-outline topic cards
     cards = [
-        ("半结构化 5 层表征", "19 结构轴 + 10 描述轴 + 显式 null"),
-        ("跨库组合式诊断", "10 库聚类误差解释力 15.8× 提升"),
-        ("1 小时定向选数", "Qwen3-ASR 综合误差相对降 14.3%"),
+        ("五维标准化体检单", "19 项固定字段 + 10 项补充描述"),
+        ("找错因强 15.8 倍", "一眼定位短促又吵闹的崩溃死角"),
+        ("1 小时降错 14.3%", "Qwen3-ASR-1.7B 实测稳健提分"),
     ]
-    cw, ch, gap = 2.08, 0.90, 0.16
-    cy = 4.92
-    for i, (ct, cd) in enumerate(cards):
+    cw, gap = 2.02, 0.13
+    for i, (k, v) in enumerate(cards):
         cx = 0.72 + i * (cw + gap)
-        add_rect(slide, cx, cy, cw, ch, fill=C_BG_LIGHT, border=C_BORDER_STRONG, border_pt=0.75)
-        add_rect(slide, cx, cy, cw, 0.04, fill=C_RED if i == 2 else C_NAVY, border=None)
-        add_textbox(slide, cx + 0.13, cy + 0.16, cw - 0.24, 0.28,
-                    text=ct, font_size=10.8, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.13, cy + 0.46, cw - 0.24, 0.36,
-                    text=cd, font_size=8.6, color=C_SUB, line_spacing=1.18, margin=(0, 0, 0, 0))
+        add_rect(slide, cx, 5.04, cw, 0.86, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_rect(slide, cx, 5.04, cw, 0.05, fill=C_RED if i == 2 else C_NAVY, border=None)
+        add_textbox(slide, cx + 0.10, 5.20, cw - 0.20, 0.30, text=k, font_size=10.3, bold=True,
+                    color=C_RED_DARK if i == 2 else C_NAVY, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.10, 5.54, cw - 0.20, 0.24, text=v, font_size=7.2, color=C_SUB, margin=(0, 0, 0, 0))
 
-    # Right clean generated editorial visual (strictly text-free)
-    add_image_fit(
-        slide, FIG_DIR / "gen_cover_visual.png",
-        x=7.52, y=1.32, w=5.25, h=4.55, pad=0.05,
-        frame_border=None, frame_fill=C_WHITE
-    )
+    add_image_fit(slide, FIG_DIR / "gen_cover_visual.png", 7.35, 1.15, 5.45, 4.75,
+                  pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE)
 
-    # Bottom hairline & metadata
-    add_rect(slide, 0.72, 6.45, 11.89, 0.015, fill=C_BORDER, border=None)
-    add_textbox(
-        slide, 0.72, 6.60, 10.0, 0.36,
-        text="论文团队：Jing Peng, Huifei Wang, Weihan Chen, ..., Kai Yu（上海交通大学 X-LANCE Lab、思必驰 AISpeech 等）  |  整理日期：2026年12月29日",
-        font_size=9.2, color=C_SUB, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0)
-    )
-    add_textbox(
-        slide, 11.2, 6.60, 1.4, 0.36,
-        text="汇报版 · 12 页", font_size=9.0, color=C_MUTED,
-        align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0)
-    )
-
-    set_notes(slide, (
-        "【开场演讲稿】各位好，今天我们深入拆解来自上海交通大学 X-LANCE Lab 与思必驰（AISpeech）等团队的 ICLR 2027 论文《SURE-Tagger》（arXiv:2610.32198v2）。\n"
-        "这篇论文直击当前语音大模型研发中的一个核心痛点：我们有越来越多自由文本的 Speech Captioning 模型，但它们的输出既不能稳定对比、也不能精确切片查错，更无法直接指导微调数据筛选。\n"
-        "SURE-Tagger 提出了一套“半结构化五层语音表征 + 显式 null 拒答 + 轻量专家采证 + LLM 融合裁决”的工程范式，在 1 小时极小微调预算下让 Qwen3-ASR-1.7B 错误率相对下降 14.3%，而随机与 Caption 选数反而让模型变差。\n"
-        "整份报告按华为技术洞察经典三段式展开：洞察分析、技术解构、实证与落地，共 12 页。"
-    ))
+    add_rect(slide, 0.72, 6.72, 11.89, 0.015, fill=C_BORDER, border=None)
+    add_textbox(slide, 0.72, 6.84, 9.6, 0.28,
+                text="汇报版 · 原生可编辑 · 共 12 页 · 无演讲稿（上海交通大学 X-LANCE 实验室 & 思必驰 · 通俗中文讲解）",
+                font_size=8.0, color=C_MUTED, margin=(0, 0, 0, 0))
+    add_textbox(slide, 11.0, 6.84, 1.61, 0.28, text="2026 年 12 月",
+                font_size=8.0, color=C_MUTED, align=PP_ALIGN.RIGHT, margin=(0, 0, 0, 0))
 
 
-def build_slide_02_agenda(prs: Presentation) -> None:
+def build_slide_02_overview(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="从“不可比的自由描述”到“可计算的语音资产”：全篇三段式技术洞察主线",
-        subtitle="围绕 Why（为何传统方案失效）→ What（如何构建表征与评测基准）→ How（实证收益、边界批判与落地路径）层层递进",
+        title="全篇导读：三步看懂怎么给录音开一张“五维体检单”",
+        tldr="只讲三件事：传统描述为什么不行、SURE-Tagger 怎么做体检表、效果有多强以及我们怎么落地。",
         page_num=2,
-        chapter_idx=None,
+        takeaway="好数据比多数据更管用——把模糊的“一句话录音描述”变成可检索的体检表，语音模型迭代才能指哪打哪。",
     )
 
-    parts = [
-        (
-            "01", "洞察分析", "P3 – P4", C_NAVY,
-            "为什么自由文本与整库均分不够用？",
-            [
-                ("P3 现实挑战", "剖析省略歧义（未提≠没有）、聚合失真、1h盲采退化三大结构性矛盾"),
-                ("P4 技术谱系", "横向对比 Omni-Captioner、Omni-Flash、Vox-Profile、SURE 与本文路线"),
-            ],
-            "核心输出：确立“显式三态 + 感知推理解耦”的必然性"
-        ),
-        (
-            "02", "技术解构", "P5 – P7", C_RED,
-            "SURE-Tagger 与 Tag-Bench 如何设计？",
-            [
-                ("P5 五层 Schema", "形式化 S*(x) 与三态语义，厘清 [] 确认否定与 null 证据不足"),
-                ("P6 证据融合管线", "3.91B 轻量专家条件路由 + >90% 语种冲突校验 + 单次 LLM 裁决"),
-                ("P7 Tag-Bench", "650 真实录音 + 500 智能体可控合成（396 组合因子空间）与三档计分"),
-            ],
-            "核心输出：掌握可复现、可审计的架构与评测协议"
-        ),
-        (
-            "03", "实证与落地", "P8 – P12", C_NAVY,
-            "真实收益有多大？如何迁入企业飞轮？",
-            [
-                ("P8 标注质量", "25/29 与 24/29 维度第一、人工盲评 79.5%、重合成偏好 59.1%"),
-                ("P9 组合式诊断", "10 库 6 簇热力图定位崩溃场景，η²=0.348（Caption 仅 0.022）"),
-                ("P10 定向选数", "1h 预算 Qwen3-ASR 降 14.3% vs 随机 +12.3%；Whisper 跨模型验证"),
-                ("P11–P12 批判落地", "null-as-zero 反套利、三大工程边界及 AISpeech 实战路线图"),
-            ],
-            "核心输出：形成“诊断—选数—合成—迭代”落地蓝图"
-        ),
+    add_rect(slide, MARGIN_X, 1.24, CONTENT_W, 1.08, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
+    add_rect(slide, MARGIN_X, 1.24, 0.075, 1.08, fill=C_RED, border=None)
+    add_textbox(slide, MARGIN_X + 0.22, 1.34, 2.6, 0.24, text="用一句话讲完这篇论文",
+                font_size=9.5, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
+    tb = add_textbox(slide, MARGIN_X + 0.22, 1.62, CONTENT_W - 0.44, 0.60, margin=(0, 0, 0, 0))
+    add_rich_para(tb.text_frame, [
+        ("SURE-Tagger 不再让大模型自由乱写录音描述，而是先请几个", 11.0, False, C_TEXT),
+        ("轻量小专家各自查证", 11.0, True, C_NAVY),
+        ("（谁说话、说了啥、背景吵不吵），再汇总填进一张", 11.0, False, C_TEXT),
+        ("五维标准化体检表", 11.0, True, C_RED),
+        ("（看不清就填“不确定”），最后靠这张表精准揪出模型短板并", 11.0, False, C_TEXT),
+        ("定向挑出最补短板的 1 小时好数据", 11.0, True, C_NAVY),
+        ("。", 11.0, False, C_TEXT),
+    ], first=True, line_spacing=1.30, space_after=0)
+
+    chapters = [
+        ("01", "痛点与思路", "第 3–4 页", C_NAVY, [
+            "自由描述漏说不代表没有，根本没法横比",
+            "整库平均分藏住了“又短又吵”的崩溃角落",
+            "只花 1 小时乱挑数据，强模型反而越练越差",
+            "对比五类路线，看清第三条路线的独特价值",
+        ]),
+        ("02", "原理怎么用", "第 5–7 页", C_RED, [
+            "五维体检表：确定有 / 确定无 / 看不清不确定",
+            "轻量小专家先查证，DeepSeek-V4-Pro 一次拍板",
+            "建 1,150 条双源考场 Tag-Bench 防照抄提示词",
+            "设三档防蒙猜计分规则，确保评估公平可信",
+        ]),
+        ("03", "效果与落地", "第 8–12 页", C_NAVY, [
+            "真实 25/29 项、合成 24/29 项全面第一",
+            "聚出 6 类声音环境，扒出 7 款模型隐蔽死角",
+            "1 小时挑数让 Qwen3-ASR-1.7B 降错 14.3%",
+            "排除“交白卷刷分”并给出三阶段落地飞轮",
+        ]),
     ]
+    cw, gap = (CONTENT_W - 0.36) / 3, 0.18
+    for i, (num, cname, pages, acc, items) in enumerate(chapters):
+        cx = MARGIN_X + i * (cw + gap)
+        add_rect(slide, cx, 2.56, cw, 2.40, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
+        add_rect(slide, cx, 2.56, cw, 0.06, fill=acc, border=None)
+        add_textbox(slide, cx + 0.18, 2.76, 0.56, 0.38, text=num, font_size=20.0, bold=True, color=acc, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.72, 2.80, 2.1, 0.32, text=cname, font_size=13.4, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_pill(slide, cx + cw - 0.98, 2.82, 0.82, 0.26, pages, fg=acc,
+                 bg=C_RED_PALE if acc == C_RED else C_NAVY_PALE,
+                 border=C_RED_MID if acc == C_RED else C_NAVY_BORDER, font_size=7.4)
+        add_rect(slide, cx + 0.18, 3.26, cw - 0.36, 0.012, fill=C_BORDER, border=None)
+        tb = add_textbox(slide, cx + 0.18, 3.42, cw - 0.36, 1.38, margin=(0, 0, 0, 0))
+        for j, it in enumerate(items):
+            add_rich_para(tb.text_frame, [("▪  ", 8.9, True, acc), (it, 8.9, False, C_TEXT)],
+                          first=(j == 0), line_spacing=1.26, space_after=6)
 
-    pw, gap = 3.96, 0.245
-    py, ph = 1.32, 3.30
-    for i, (num, title, prange, accent, q, items, foot) in enumerate(parts):
-        px = MARGIN_X + i * (pw + gap)
-        add_rect(slide, px, py, pw, ph, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.8)
-        add_rect(slide, px, py, pw, 0.06, fill=accent, border=None)
-
-        # Header band
-        add_textbox(slide, px + 0.20, py + 0.16, 0.65, 0.42,
-                    text=num, font_size=22, bold=True, color=accent, margin=(0, 0, 0, 0))
-        add_textbox(slide, px + 0.78, py + 0.18, 2.0, 0.36,
-                    text=title, font_size=15.0, bold=True, color=C_BLACK,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        pill = add_rect(slide, px + pw - 0.96, py + 0.23, 0.78, 0.26,
-                        fill=C_RED_PALE if accent == C_RED else C_NAVY_PALE,
-                        border=C_RED_MID if accent == C_RED else C_NAVY_BORDER, border_pt=0.6)
-        tfp = pill.text_frame
-        tfp.vertical_anchor = MSO_ANCHOR.MIDDLE
-        tfp.margin_left = tfp.margin_right = tfp.margin_top = tfp.margin_bottom = Inches(0)
-        p = tfp.paragraphs[0]
-        p.alignment = PP_ALIGN.CENTER
-        r = p.add_run()
-        r.text = prange
-        r.font.size = Pt(8.5)
-        r.font.bold = True
-        r.font.color.rgb = accent
-        set_east_asian_font(r)
-
-        # Guiding question
-        add_textbox(slide, px + 0.20, py + 0.62, pw - 0.40, 0.32,
-                    text=q, font_size=10.2, bold=True, color=C_SUB, margin=(0, 0, 0, 0))
-        add_rect(slide, px + 0.20, py + 0.96, pw - 0.40, 0.012, fill=C_BORDER, border=None)
-
-        # Bullets
-        tb = add_textbox(slide, px + 0.20, py + 1.07, pw - 0.38, 1.72, margin=(0, 0, 0, 0))
-        for j, (k, v) in enumerate(items):
-            add_rich_para(
-                tb.text_frame,
-                [("▪ ", 9.5, True, accent), (f"{k}：", 9.6, True, C_BLACK), (v, 9.2, False, C_TEXT)],
-                first=(j == 0), line_spacing=1.22, space_after=5.0
-            )
-
-        # Bottom summary strip inside column
-        add_rect(slide, px + 0.14, py + ph - 0.46, pw - 0.28, 0.33,
-                 fill=C_BG_GRAY, border=None)
-        add_textbox(slide, px + 0.22, py + ph - 0.46, pw - 0.42, 0.33,
-                    text=foot, font_size=8.3, bold=True, color=accent,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-    # Bottom Native Closed-Loop Flow Diagram
-    add_textbox(slide, MARGIN_X, 4.92, CONTENT_W, 0.28,
-                text="核心技术主线：一条打通“原始音频 → 结构化资产 → 靶向提效”的六步闭环",
-                font_size=11.0, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-
-    steps = [
-        ("1", "多源原始音频", "10 库异构语音\n英/中/泰多场景", C_BG_GRAY, C_BORDER_STRONG),
-        ("2", "轻量专家采证", "LID→Diarize/AED\n激活 1.95–3.11B", C_NAVY_PALE, C_NAVY_BORDER),
-        ("3", "LLM 融合与拒答", "冲突校验 + 单次推理\n显式 null 留痕", C_NAVY_PALE, C_NAVY_BORDER),
-        ("4", "跨库组合式诊断", "k-medoids 6 簇\n合取谓词切片", C_RED_PALE, C_RED_MID),
-        ("5", "误差加权选数", "w=(r+1e-3)² 采样\n独立池 3600s", C_RED_PALE, C_RED_MID),
-        ("6", "1h 靶向微调", "Qwen3-ASR −14.3%\n反哺模型迭代", C_WHITE, C_RED),
+    kpis = [
+        ("25 / 29 项", "真实录音榜拿第一", "综合得分 76.28% 远超对手", C_RED),
+        ("79.5%", "人工盲评偏爱比例", "200 条独立对比赢下 159 条", C_NAVY),
+        ("15.8 倍", "定位错因解释力", "0.348 对比自由描述 0.022", C_RED),
+        ("少错 14.3%", "1 小时预算挑数微调", "Qwen3-ASR-1.7B 从 5.50% 降到 4.71%", C_NAVY),
     ]
-    bw, bh, agap = 1.82, 1.05, 0.29
-    by = 5.30
-    for i, (idx, st, sd, bfill, bborder) in enumerate(steps):
-        bx = MARGIN_X + i * (bw + agap)
-        is_last = (i == 5)
-        add_rect(slide, bx, by, bw, bh, fill=bfill, border=bborder, border_pt=1.3 if is_last else 0.8, rounded=True)
-        add_red_badge(slide, bx + 0.12, by + 0.12, idx, size=0.24, font_size=8.5)
-        add_textbox(slide, bx + 0.41, by + 0.10, bw - 0.50, 0.28,
-                    text=st, font_size=9.7, bold=True, color=C_RED if is_last else C_BLACK,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_textbox(slide, bx + 0.12, by + 0.45, bw - 0.24, 0.50,
-                    text=sd, font_size=8.4, color=C_SUB, line_spacing=1.22,
-                    valign=MSO_ANCHOR.TOP, margin=(0, 0, 0, 0))
-        if i < 5:
-            add_arrow_right(slide, bx + bw + 0.045, by + bh / 2 - 0.08, w=0.20, h=0.16,
-                            color=C_RED if i >= 2 else C_NAVY)
-
-    # Feedback return line (Step 6 -> Step 4/5)
-    add_rect(slide, MARGIN_X + 3 * (bw + agap) + bw / 2, by + bh + 0.12,
-             2 * (bw + agap), 0.025, fill=C_RED, border=None)
-    add_rect(slide, MARGIN_X + 3 * (bw + agap) + bw / 2, by + bh + 0.01,
-             0.025, 0.13, fill=C_RED, border=None)
-    add_rect(slide, MARGIN_X + 5 * (bw + agap) + bw / 2, by + bh + 0.01,
-             0.025, 0.13, fill=C_RED, border=None)
-    fb_lbl = add_textbox(
-        slide, MARGIN_X + 3 * (bw + agap) + bw / 2 + 0.55, by + bh + 0.16, 3.1, 0.24,
-        text="◀  更新模型误差画像，驱动下一轮诊断与选数飞轮",
-        font_size=8.2, bold=True, color=C_RED, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0)
-    )
-
-    set_notes(slide, (
-        "【目录导览】这一页展示全篇汇报的三段式逻辑。\n"
-        "第一部分“洞察分析”（P3–P4）：揭示现有语音自由描述和整库均分的三大盲区，并把 SURE-Tagger 放进整个领域的技术谱系里定位。\n"
-        "第二部分“技术解构”（P5–P7）：拆解五层半结构化 Schema 的数学定义、3.91B 轻量专家条件路由与 LLM 证据融合，以及 Tag-Bench 的智能体可控合成与防套利计分机制。\n"
-        "第三部分“实证与落地”（P8–P12）：用完整实验数据检验标注质量、跨库诊断力与 1 小时定向选数收益，最后批判性剖析局限并给出企业级数据飞轮路线图。\n"
-        "底部这张六步流程图，就是整篇论文的核心主线：从原始音频出发，产出的不是给人类随手浏览的一段英文描述，而是可计算、可聚类、可加权采样的结构化语音资产。"
-    ))
+    kw = (CONTENT_W - 0.45) / 4
+    for i, (val, lab, sub, col) in enumerate(kpis):
+        kx = MARGIN_X + i * (kw + 0.15)
+        add_rect(slide, kx, 5.22, kw, 1.14, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_textbox(slide, kx + 0.14, 5.34, kw - 0.28, 0.36, text=val, font_size=15.4, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.14, 5.75, kw - 0.28, 0.24, text=lab, font_size=8.6, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.14, 6.02, kw - 0.28, 0.24, text=sub, font_size=7.4, color=C_SUB, margin=(0, 0, 0, 0))
 
 
-def build_slide_03_challenges(prs: Presentation) -> None:
+def build_slide_03_motivation(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="现有语音标注与评测难以支撑定向优化，难点在于描述歧义、聚合失真与选数盲目",
-        subtitle="现实挑战：当语音大模型进入多场景精细化迭代阶段，自由文本 Caption 与整库均分成为精准提效的主要瓶颈",
+        title="传统痛点：自由一句话描述和整库平均分，为什么总帮倒忙？",
+        tldr="自由描述漏说不代表没有，整库平均分藏住了严重崩溃，导致小预算微调常常抓错药、越练越差。",
         page_num=3,
         chapter_idx=0,
-        viewpoint_label="核心判断：",
-        viewpoint_text="“没提到 ≠ 不存在”的语义歧义与“整库均分掩盖长尾崩溃”的评测失真，共同导致小预算数据迭代盲目低效，必须重构显式可计算的底层表征。",
+        takeaway="只要底层还是模糊的自然语言描述和笼统平均分，我们就永远搞不清模型到底怕哪种声音。",
     )
 
-    # Left ~58%: Original Fig 1 + 3 quantified evidence cards
-    lx, ly, lw = MARGIN_X, 1.18, 7.12
-    add_textbox(slide, lx, ly, lw, 0.25,
-                text="成因证据｜自由文本 Caption 歧义 vs 半结构化 Schema 对比（论文原图 Figure 1）",
-                font_size=10.0, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 6.62
     add_image_fit(
         slide, FIG_DIR / "fig1_motivation.png",
-        x=lx, y=ly + 0.28, w=lw, h=3.68, pad=0.06,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：arXiv:2610.32198v2 Fig.1；左：自由描述遗漏关键声学属性且难以横向评分；右：显式字段配合 null 标识证据不足。"
+        lx, 1.24, lw, 3.82,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：左边自由描述漏提“混响/背景乐”，分不清到底是没有还是忘了说；右边 SURE-Tagger 体检表把每项查得清清楚楚。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # 3 quantified evidence strip below Fig 1
-    ev_cards = [
-        ("78.3%", "Captioner 显式拒答率", "表12（650 真实录音 29 轴均值）\nL3 时序层高达 95.3%，难作属性索引", C_NAVY),
-        ("5.1% → 86.4%", "Qwen3-ASR 跨簇误差跨度", "表2（长纯净 C03 vs 极短稀疏 C04）\n整库均分 5.50% 完全掩盖极端退化", C_RED),
-        ("+12.3%", "1h 随机选数微调反退化", "表3a（Qwen3-ASR-1.7B, 3种子均值）\n盲目微调比未微调 5.50% 恶化至 6.17%", C_RED),
+    # 3 plain evidence stats
+    stats = [
+        ("78.3%", "自由描述拒答率", "Qwen-Omni-Captioner 真实录音大半项没交代", C_NAVY),
+        ("5.1% → 86.4%", "同个模型天差地别", "Qwen3-ASR-1.7B 遇极短稀疏语音直接崩溃", C_RED),
+        ("+12.3%~+24.4%", "乱挑数据反致变差", "同样 1 小时微调，随机和自由描述都帮倒忙", C_RED_DARK),
     ]
-    ew, eh, egap = (lw - 0.30) / 3, 1.16, 0.15
-    ey = ly + 4.10
-    for i, (num, etitle, edesc, col) in enumerate(ev_cards):
-        ex = lx + i * (ew + egap)
-        add_rect(slide, ex, ey, ew, eh, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-        add_rect(slide, ex, ey, 0.05, eh, fill=col, border=None)
-        add_textbox(slide, ex + 0.13, ey + 0.10, ew - 0.20, 0.36,
-                    text=num, font_size=17.5, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, ex + 0.13, ey + 0.45, ew - 0.20, 0.24,
-                    text=etitle, font_size=9.2, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, ex + 0.13, ey + 0.69, ew - 0.20, 0.42,
-                    text=edesc, font_size=7.9, color=C_SUB, line_spacing=1.18, margin=(0, 0, 0, 0))
+    sw = (lw - 0.28) / 3
+    for i, (val, lab, sub, col) in enumerate(stats):
+        sx = lx + i * (sw + 0.14)
+        add_rect(slide, sx, 5.20, sw, 1.20, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_rect(slide, sx, 5.20, sw, 0.05, fill=col, border=None)
+        add_textbox(slide, sx + 0.10, 5.34, sw - 0.20, 0.30, text=val, font_size=11.6, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, sx + 0.10, 5.69, sw - 0.20, 0.22, text=lab, font_size=8.0, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, sx + 0.10, 5.94, sw - 0.20, 0.38, text=sub, font_size=6.8, color=C_SUB, line_spacing=1.18, margin=(0, 0, 0, 0))
 
-    # Right ~38%: 3 stacked challenge cards (huawei-challenge-ppt style)
-    rx, rw = lx + lw + 0.30, CONTENT_W - lw - 0.30  # 4.953 in
+    rx = lx + lw + 0.24
+    rw = CONTENT_W - lw - 0.24
     challenges = [
-        (
-            "挑战一：自由描述的“省略歧义”",
-            [
-                ("显式语义缺失", "如何区分“确认无背景音乐/混响”与“模型漏检或证据不足”，消除假阴性污染？"),
-                ("跨样本不可比", "如何统一覆盖范围与评分口径，让不同数据集的语音属性可被自动脚本联合检索？"),
-            ],
-        ),
-        (
-            "挑战二：整库聚合分的“短板盲区”",
-            [
-                ("多条件共现解耦", "如何打破数据集边界，按“短时长+低SNR+重叠”等多维组合条件精准切片评测？"),
-                ("误差归因与排序", "如何用音频侧属性聚类稳定解释不同 ASR 模型的真实错误方差（而非随机噪声）？"),
-            ],
-        ),
-        (
-            "挑战三：小预算微调的“负向漂移”",
-            [
-                ("靶向样本筛选", "如何在 1 小时等极小预算下，将诊断出的薄弱条件映射为无泄漏候选池的采样权重？"),
-                ("防分布偏移退化", "如何避免强基座在小数据 SFT 后因盲采/Caption 误导而出现 WER 反向飙升？"),
-            ],
-        ),
+        ("1", "漏洞一：漏说了，不等于真没有", C_NAVY,
+         "让模型自由写一句话介绍录音，如果没提到“有背景音乐”或“有回声”，可能是真没有，也可能只是模型漏看忘了说。拿这种模糊文本做批量筛选，查出来的数据肯定错漏百出。"),
+        ("2", "漏洞二：平均分掩盖了“致命死角”", C_RED,
+         "一个测试集里既有安静棚录，也有吵闹街头。只看整体平均词错率，根本发现不了多条件撞一起时的灾难——例如英语录音只要“短于 3 秒 + 空白杂音多”，错误率会暴涨到 83.8%。"),
+        ("3", "漏洞三：1 小时预算乱挑，越练越笨", C_NAVY,
+         "现在的语音识别大模型已经很强了（基础错误率仅 5.50%）。如果只给 1 小时微调预算却随机抓数据，或者靠自由描述挑数据，反而会把原本学稳的能力冲坏，错率涨到 6.17%～6.83%。"),
     ]
-    cy = 1.24
-    ch = 1.54
-    cgap = 0.22
-    for i, (chead, bullets) in enumerate(challenges):
-        top = cy + i * (ch + cgap)
-        add_rect(slide, rx, top, rw, ch, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.8)
-        # Centered red header pill sitting on top border
-        hw = 2.86
-        hx = rx + (rw - hw) / 2
-        hsh = add_rect(slide, hx, top - 0.14, hw, 0.29, fill=C_WHITE, border=C_RED, border_pt=0.9)
-        tfh = hsh.text_frame
-        tfh.vertical_anchor = MSO_ANCHOR.MIDDLE
-        tfh.margin_left = tfh.margin_right = tfh.margin_top = tfh.margin_bottom = Inches(0)
-        p = tfh.paragraphs[0]
-        p.alignment = PP_ALIGN.CENTER
-        r = p.add_run()
-        r.text = chead
-        r.font.size = Pt(9.8)
-        r.font.bold = True
-        r.font.color.rgb = C_RED
-        set_east_asian_font(r)
-
-        tb = add_textbox(slide, rx + 0.18, top + 0.24, rw - 0.34, ch - 0.32, margin=(0, 0, 0, 0))
-        for j, (bk, bv) in enumerate(bullets):
-            add_rich_para(
-                tb.text_frame,
-                [("• ", 9.5, True, C_RED), (f"{bk}：", 9.3, True, C_BLACK), (bv, 9.1, False, C_TEXT)],
-                first=(j == 0), line_spacing=1.24, space_after=6.5
-            )
-
-    set_notes(slide, (
-        "【现实挑战页】这一页严格采用华为技术挑战页“左证据、右问题”的对齐结构。\n"
-        "左侧直接引用论文 Figure 1 原图：面对一段“两人室内英语对话伴随笑声”的音频，自由文本 Caption 没提背景音乐也没提混响——问题是“没提到”到底代表不存在，还是模型没听出来？\n"
-        "下面三条量化证据说明这不是小瑕疵，而是真金白银的工程损失：第一，Captioner 转结构化时显式拒答率高达 78.3%（L3 时序层甚至 95.3% 空白）；第二，Qwen3-ASR 在整体只有 5.50% 的情况下，遇到极短语音稀疏簇会暴涨到 86.36%；第三，如果直接随机采 1 小时微调，错误率不降反升 +12.3%。\n"
-        "右侧一一对应提炼出三个待解的核心技术问题：消除省略歧义、打破整库盲区、以及防小预算选数漂移。"
-    ))
+    for i, (num, title, col, desc) in enumerate(challenges):
+        cy = 1.24 + i * 1.78
+        add_rect(slide, rx, cy, rw, 1.62, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx, cy, 0.06, 1.62, fill=col, border=None)
+        add_badge(slide, rx + 0.18, cy + 0.20, num, size=0.28, bg=col, font_size=9.2)
+        add_textbox(slide, rx + 0.56, cy + 0.19, rw - 0.72, 0.28, text=title, font_size=10.2, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_rect(slide, rx + 0.18, cy + 0.56, rw - 0.34, 0.012, fill=C_BORDER, border=None)
+        add_textbox(slide, rx + 0.18, cy + 0.68, rw - 0.34, 0.84, text=desc, font_size=8.2, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
 
 
-def build_slide_04_landscape(prs: Presentation) -> None:
+def build_slide_04_comparison(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="SURE-Tagger 补齐“富标注—可查询—可驱动选数”断层，走出第三条技术路线",
-        subtitle="技术谱系对比：将 SURE-Tagger 与自由描述模型、通用多模态模型、静态元数据及评测基准横向对齐",
+        title="路线对比：补齐“查得准、找得准病根、挑得出好数据”断层",
+        tldr="它没有盲目去训练一个更大的全能语音大模型，而是把“感知取证”和“逻辑填表”拆开来做，走出第三条路。",
         page_num=4,
         chapter_idx=0,
-        viewpoint_label="核心判断：",
-        viewpoint_text="核心差异不在堆叠更大端到端参数，而在用“轻量专家采证 + LLM 推理裁决”构建三态显式语义契约，第一次把富语音标注转化为可驱动微调的数据资产。",
+        takeaway="真正拉开差距的不是参数有多大，而是用三态标准化体检表把模糊音频变成能精准计算的数据资产。",
     )
 
-    headers = ["方法 / 代表工作", "表征形态", "显式拒答 (null)", "跨库组合查询", "感知-推理解耦", "下游选数闭环", "核心定位与局限"]
+    headers = ["路线 / 代表工具", "长什么样", "会不会区分“不确定”", "能不能多条件筛选", "挑数据补短板效果", "核心特点与局限"]
     rows = [
-        ["Omni-Captioner /\nQwen-Omni-Captioner", "自由自然语言\n音频描述", "无原生拒答\n(转写时 78.3% 空)", "弱（依赖文本抽取，\n漏检混淆假阴性）", "否（30B-A3B\n端到端生成）", "差（聚类 η²\n仅 0.022）", "描述丰富但覆盖不一，难以作为稳定样本级记录"],
-        ["Qwen3-Omni-Flash\n(通用多模态)", "端到端音频理解\n直接抽取字段", "部分支持\n(拒答率 29.8%)", "中（时序/说话人\n数值精度偏低）", "否（黑盒单模型\n直出结果）", "未验证\n(缺少条件诊断)", "通用强但声学/交互细粒度计数与对齐精度受限"],
-        ["Vox-Profile /\nAudioCards", "预定义静态\n元数据标签", "依赖源标签或\n固定分类器", "中（受限于各自\n窄域字段集）", "部分（单一维度\n专用预测器）", "仅做误差分析\n未闭环选数", "分别偏重说话人画像或声效设计，缺少联合语义层"],
-        ["Dynamic-SUPERB /\nSURE (前作)", "标准化任务评测\n与打分框架", "聚焦评测协议\n非样本级打标", "任务级评测\n非样本合取切片", "不适用（面向\n模型能力打分）", "无（停留在\n离线榜单阶段）", "解决“怎么公平测”，但未解决样本条件标签缺失"],
-        ["SURE-Tagger\n(本文 · ICLR 2027)", "5层显式属性 +\n开放补充描述", "原生三态支持\n(仅 5.6% 拒答)", "强（支持合取谓词\n跨10库精准切片）", "是（3.91B专家 +\n单次LLM裁决）", "强（1h 降错\n14.3% 闭环）", "兼顾高精度结构化与长尾描述，直连评测与训练"],
+        ["自由描述模型\nQwen-Omni-Captioner", "写一段自然语言\n介绍录音", "不会（漏提就瞎猜\n拒答率 78.3%）", "很难（靠文字搜索\n经常漏找误找）", "差（1 小时微调\n错率涨 24.4%）", "读着顺眼，但没法当\n严谨的数据体检表"],
+        ["通用多模态大模型\nQwen3-Omni-Flash", "直接问它音频\n各种属性", "较弱（真实录音\n拒答率 29.8%）", "一般（格式有时\n不整齐难批量查）", "不稳定", "大模型通才什么都能聊，\n但数人数、卡时长不准"],
+        ["静态固定标签工具\n传统音频事件库", "打几个固定标签\n（笑声/音乐）", "只有有/没有\n二选一", "只能筛单个简单标签\n不能组合查", "无法针对识别模型\n短板挑数", "管得了声音类别，\n管不了说话节奏和文字"],
+        ["纯打分评测榜\n常规词错率统计", "跑完测试给一个\n总平均分", "不涉及属性标注", "只能按数据集名字\n粗略切分", "不能指导精准\n挑训练数据", "只知道考得不好，\n不知道错在哪类录音"],
+        ["SURE-Tagger\n（本论文路线）", "五维体检表 +\n一段补充描述", "会！（确定有/无/\n不确定三态分明）", "完全可以（按多条件\n像查表格一样精准）", "强！（1 小时微调\n稳降 14.3%）", "轻量小专家先查证，\n再一次汇总成标准表格"],
     ]
-
-    col_widths = [1.95, 1.50, 1.45, 1.75, 1.55, 1.45, 2.723]
-    tx, ty = MARGIN_X, 1.24
-    row_heights = [0.46, 0.72, 0.72, 0.72, 0.72, 0.78]
-    table_shape = slide.shapes.add_table(len(rows) + 1, len(headers), Inches(tx), Inches(ty),
-                                         Inches(CONTENT_W), Inches(sum(row_heights)))
-    tbl = table_shape.table
-    for ci, cw in enumerate(col_widths):
+    tbl_sh = slide.shapes.add_table(len(rows) + 1, 6, Inches(MARGIN_X), Inches(1.24), Inches(CONTENT_W), Inches(3.26))
+    tbl = tbl_sh.table
+    for ci, cw in enumerate([2.10, 1.85, 1.85, 2.00, 1.82, 2.753]):
         tbl.columns[ci].width = Inches(cw)
-    for ri, rh in enumerate(row_heights):
-        tbl.rows[ri].height = Inches(rh)
-
-    # Header row
-    for ci, htext in enumerate(headers):
-        cell = tbl.cell(0, ci)
-        cell.fill.solid()
-        cell.fill.fore_color.rgb = C_NAVY
-        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        set_cell_margins(cell, 0.06, 0.06, 0.03, 0.03)
-        set_cell_border(cell, "1F3A5F", 0.6)
-        p = cell.text_frame.paragraphs[0]
-        p.alignment = PP_ALIGN.CENTER
-        r = p.add_run()
-        r.text = htext
-        r.font.size = Pt(9.2)
-        r.font.bold = True
-        r.font.color.rgb = C_WHITE
-        set_east_asian_font(r)
-
-    # Body rows
-    for ri, rdata in enumerate(rows, start=1):
-        is_sure = (ri == 5)
-        bg_col = C_RED_PALE if is_sure else (C_WHITE if ri % 2 == 1 else C_BG_LIGHT)
+    tbl.rows[0].height = Inches(0.40)
+    for ci, h in enumerate(headers):
+        style_table_cell(tbl.cell(0, ci), h, size=8.1, bold=True, color=C_WHITE, bg=C_NAVY,
+                         align=PP_ALIGN.LEFT, border_hex="1F3A5F", pad_lr=0.05)
+    for ri, rdata in enumerate(rows):
+        tbl.rows[ri + 1].height = Inches(0.572)
+        is_ours = (ri == 4)
         for ci, val in enumerate(rdata):
-            cell = tbl.cell(ri, ci)
-            cell.fill.solid()
-            cell.fill.fore_color.rgb = bg_col
-            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-            set_cell_margins(cell, 0.07, 0.07, 0.04, 0.04)
-            set_cell_border(cell, "C7000B" if is_sure else "D9D9D9", 0.9 if is_sure else 0.6)
-            p = cell.text_frame.paragraphs[0]
-            p.alignment = PP_ALIGN.LEFT if ci in (0, 6) else PP_ALIGN.CENTER
-            p.line_spacing = 1.15
-            r = p.add_run()
-            r.text = val
-            r.font.size = Pt(8.6 if ci == 6 else 8.7)
-            r.font.bold = is_sure and ci in (0, 2, 3, 4, 5)
-            if is_sure and ci in (0, 2, 3, 4, 5):
-                r.font.color.rgb = C_RED_DARK
-            elif ci == 0:
-                r.font.bold = True
-                r.font.color.rgb = C_BLACK
-            else:
-                r.font.color.rgb = C_TEXT
-            set_east_asian_font(r)
+            style_table_cell(
+                tbl.cell(ri + 1, ci), val, size=7.5,
+                bold=(ci == 0) or (is_ours and ci in (2, 4)),
+                color=C_RED_DARK if (is_ours and ci in (0, 2, 4)) else (C_NAVY if ci == 0 else C_TEXT),
+                bg=C_RED_PALE if is_ours else (C_BG_LIGHT if ri % 2 == 1 else C_WHITE),
+                align=PP_ALIGN.LEFT, border_hex="F6C8CA" if is_ours else "D9D9D9", pad_lr=0.05
+            )
 
-    # Bottom 3 insight cards explaining the paradigm shift
+    # Bottom 3 paradigm shift cards
     shifts = [
-        ("范式跃迁一", "自由文本 → 显式三态契约", "保留自然语言开放描述的同时，用预定义值域 + null 显式区分“确认不存在”与“证据不足”，让每条语音变成可 SQL/布尔查询的记录。", C_NAVY),
-        ("范式跃迁二", "巨型黑盒 → 专家感知与推理解耦", "舍弃 30B+ 端到端硬猜时序/人数，让 1.95–3.11B 轻量专业模型采证，再交由单次 LLM 依据约束交叉核验与冲突裁决。", C_RED),
-        ("范式跃迁三", "静态打分 → 诊断驱动的数据飞轮", "打破“评测归评测、训练归训练”孤岛，把同一套 Schema 既用于跨库条件切片诊断，也用于无泄漏候选池的靶向加权采样。", C_NAVY),
+        ("从“凭感觉描述”到“按表格体检”", "把模糊话术变成五维固定字段，强制区分“确定没有”和“没把握不确定”，从此每条录音都能横向比较。", C_NAVY),
+        ("从“单挑通才”到“专家查证 + 拍板”", "数几个人说话、听语种、查噪音让轻量小专家干（只激活 19.5–31.1 亿参数），逻辑整合交给大模型一次搞定。", C_RED),
+        ("从“盲目堆时长”到“精准补短板”", "同一张体检表既能诊断模型怕哪种声音，又能回候选池里精准抓出同类录音去补课，打通评测与训练。", C_NAVY),
     ]
-    sw, sh, sgap = (CONTENT_W - 0.36) / 3, 1.00, 0.18
-    sy = 5.48
-    for i, (tag, stitle, sbody, col) in enumerate(shifts):
-        sx = MARGIN_X + i * (sw + sgap)
-        add_rect(slide, sx, sy, sw, sh, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-        add_rect(slide, sx, sy, sw, 0.04, fill=col, border=None)
-        add_textbox(slide, sx + 0.14, sy + 0.10, 0.92, 0.22,
-                    text=tag, font_size=8.0, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, sx + 1.00, sy + 0.08, sw - 1.12, 0.24,
-                    text=stitle, font_size=9.5, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, sx + 0.14, sy + 0.36, sw - 0.28, 0.56,
-                    text=sbody, font_size=8.2, color=C_SUB, line_spacing=1.22, margin=(0, 0, 0, 0))
-
-    set_notes(slide, (
-        "【技术谱系对比】为什么说 SURE-Tagger 走出了第三条路线？\n"
-        "过去业界主要有两大方向：一类以 Qwen-Omni-Captioner 和 Qwen3-Omni-Flash 为代表，走端到端多模态直出路线，自由描述很生动，但结构化时序计数、多人重叠容易漏检或大量吐出 null；另一类以 Vox-Profile、AudioCards 或 Dynamic-SUPERB/SURE 为代表，要么字段窄（只管说话人或音效），要么停留在离线评测框架，没有样本级条件标签去反哺训练。\n"
-        "SURE-Tagger 的巧妙在于做了一层“架构解耦”：信号级任务交给专业小模型，语义级融合与拒答交给 LLM，既拿到了 19 个精确可查的结构轴，又保住了 10 个开放描述轴，最终实现评测—选数—微调闭环。"
-    ))
+    sw = (CONTENT_W - 0.36) / 3
+    for i, (t, d, col) in enumerate(shifts):
+        sx = MARGIN_X + i * (sw + 0.18)
+        add_rect(slide, sx, 4.74, sw, 1.62, fill=C_RED_PALE if col == C_RED else C_BG_LIGHT,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, sx, 4.74, sw, 0.055, fill=col, border=None)
+        add_textbox(slide, sx + 0.16, 4.92, sw - 0.32, 0.28, text=t, font_size=9.8, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, sx + 0.16, 5.26, sw - 0.32, 0.92, text=d, font_size=8.2, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
 
 
 def build_slide_05_schema(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="技术一：五层半结构化 Schema 兼顾“精确可查询”与“语义完整性”，以显式 null 根除幻觉",
-        subtitle="表征形式化设计：将语音解构为 19 个可计算结构轴 + 10 个开放描述轴，建立严谨的三态语义与合取查询语法",
+        title="妙招一 · 五维体检表：把录音拆成必查项，看不清就填“不确定”",
+        tldr="把一条录音拆成 5 类固定检查项和 1 段补充说明，每一格只能填“确定有 / 确定没有 / 不确定”，绝不瞎猜。",
         page_num=5,
         chapter_idx=1,
-        viewpoint_label="技术启示：",
-        viewpoint_text="区分 []（确认不存在）与 null（证据不足），是跨数据集组合查询不引入假阴性噪声、实现严谨模型归因的数学前提。",
+        takeaway="把“确定没有”和“没法判断”彻底拆开，是后面按多个条件组合筛选录音而不冤枉好样本的关键。",
     )
 
-    # Left 54%: Native 6-band layered schema diagram + formula box
-    lx, lw = MARGIN_X, 6.72
-    add_textbox(slide, lx, 1.15, lw, 0.26,
-                text="五层半结构化语义架构 + 开放描述层（Tag-Bench 共 29 个评分轴）",
-                font_size=10.2, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-
+    lx, lw = MARGIN_X, 6.75
+    add_textbox(slide, lx, 1.24, lw, 0.24, text="五维标准化体检表 + 补充描述（共 29 个正式评测项）",
+                font_size=9.2, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
     layers = [
-        ("L1  词汇内容层", "Lexical Content", "6 轴", "ASR 转写 · 语种 · 词数 · 重复标记/次数 · 填充词比例", C_NAVY_PALE, C_NAVY),
-        ("L2  说话人特征层", "Speaker Traits", "5 轴", "说话人数量 · 是否有人声 · 是否多人 · 重叠标记 · 性别序列", C_NAVY_PALE, C_NAVY),
-        ("L3  时序交互层", "Temporal Structure", "4 轴", "说话人切换次数 · 切换标记 · 重叠时长占比 · 切换率(/min)", C_RED_PALE, C_RED),
-        ("L4  副语言层", "Paralinguistic", "待扩展", "Schema 已预留情绪/口音/韵律接口（benchmark-v1 计 n/a）", C_BG_GRAY, C_MUTED),
-        ("L5  声学场景层", "Acoustic & Events", "4 轴", "非语音/静音占比 · 语音/音乐事件集 · 音乐标记 · 外部噪声类型集", C_NAVY_PALE, C_NAVY),
-        ("D   开放描述层", "Descriptive Fields", "10/12 轴", "背景 · 声音摘要 · Caption · 清晰度 · 短语 · 主导内容 · 分面 · 假设 · 说话人 · 主题", C_BG_LIGHT, C_SUB),
+        ("第一维\n词汇内容", "6 项", "识别文字、语种、词数、有没有重复、重复次数、口头禅占比", C_NAVY),
+        ("第二维\n说话人", "5 项", "一共几个人、有没有人声、是不是多人、有没有抢话重叠、男女分布", C_NAVY),
+        ("第三维\n停顿节奏", "4 项", "换了几次人说话、有没有轮换、重叠时长占比、每分钟切换频率", C_NAVY),
+        ("第四维\n副语言", "预留", "情绪、笑声、口音、语调快慢（表里已留空位，本版暂未打分）", C_MUTED),
+        ("第五维\n背景声音", "4 项", "静音与非人声占比、语音/音乐事件、有没有背景乐、外部噪声类型", C_RED),
+        ("补充描述\n自由说明", "10 项", "整体场景摘要、清晰度、氛围短语、主体内容等开放式文字补充", C_NAVY),
     ]
-    ly0, lh, lgap = 1.48, 0.62, 0.08
-    for i, (lname, len_name, badge, fields, fill, accent) in enumerate(layers):
-        yy = ly0 + i * (lh + lgap)
-        add_rect(slide, lx, yy, lw, lh, fill=fill, border=C_BORDER_STRONG if accent != C_MUTED else C_BORDER, border_pt=0.75)
-        add_rect(slide, lx, yy, 0.075, lh, fill=accent, border=None)
-        add_textbox(slide, lx + 0.16, yy + 0.06, 1.80, 0.27,
-                    text=lname, font_size=9.9, bold=True, color=C_BLACK if accent != C_MUTED else C_SUB, margin=(0, 0, 0, 0))
-        add_textbox(slide, lx + 0.16, yy + 0.32, 1.80, 0.22,
-                    text=len_name, font_size=7.6, color=C_MUTED, margin=(0, 0, 0, 0))
+    for i, (lt, cnt, desc, col) in enumerate(layers):
+        ly = 1.54 + i * 0.68
+        add_rect(slide, lx, ly, lw, 0.60, fill=C_RED_PALE if col == C_RED else (C_BG_GRAY if col == C_MUTED else C_WHITE),
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.75)
+        add_rect(slide, lx, ly, 1.18, 0.60, fill=col, border=None)
+        add_textbox(slide, lx, ly, 1.18, 0.60, text=lt, font_size=7.9, bold=True, color=C_WHITE,
+                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.15, margin=(0, 0, 0, 0))
+        add_pill(slide, lx + 1.32, ly + 0.17, 0.62, 0.26, cnt, fg=col,
+                 bg=C_WHITE, border=col, font_size=7.2)
+        add_textbox(slide, lx + 2.08, ly + 0.04, lw - 2.22, 0.52, text=desc, font_size=7.8,
+                    color=C_TEXT, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.20, margin=(0, 0, 0, 0))
 
-        # Axis count pill
-        bp = add_rect(slide, lx + 1.98, yy + 0.18, 0.72, 0.25, fill=C_WHITE, border=accent, border_pt=0.75, rounded=True)
-        btf = bp.text_frame
-        btf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        btf.margin_left = btf.margin_right = btf.margin_top = btf.margin_bottom = Inches(0)
-        pr = btf.paragraphs[0]
-        pr.alignment = PP_ALIGN.CENTER
-        rr = pr.add_run()
-        rr.text = badge
-        rr.font.size = Pt(7.9)
-        rr.font.bold = True
-        rr.font.color.rgb = accent
-        set_east_asian_font(rr)
+    add_rect(slide, lx, 5.68, lw, 0.72, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.75)
+    add_textbox(slide, lx + 0.16, 5.74, lw - 0.32, 0.60,
+                text="核心查法（多条件组合筛选）：想找“英语 + 多人说话 + 有人抢话 + 背景有音乐”的录音？直接像在 Excel 里勾筛选项一样精准捞出；标注为“不确定”的录音绝不会混进“确定没有”的那一组。",
+                font_size=7.9, color=C_NAVY, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.25, margin=(0, 0, 0, 0))
 
-        add_textbox(slide, lx + 2.83, yy + 0.06, lw - 2.98, lh - 0.12,
-                    text=fields, font_size=8.6, color=C_TEXT, valign=MSO_ANCHOR.MIDDLE,
-                    line_spacing=1.18, margin=(0, 0, 0, 0))
-
-    # Formula box below layers
-    fy = ly0 + 6 * (lh + lgap) + 0.06
-    add_rect(slide, lx, fy, lw, 0.76, fill=C_BG_GRAY, border=C_BORDER_STRONG, border_pt=0.75)
-    add_textbox(slide, lx + 0.16, fy + 0.06, lw - 0.30, 0.22,
-                text="核心数学定义（论文式 1–2）", font_size=8.3, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 0.16, fy + 0.29, lw - 0.30, 0.38,
-                text="S*(x) = ( {(k_i, v_i(x))}_{i=1..K}, d(x) ),   v_i(x) ∈ Γ_i ∪ { null }",
-                font_size=10.3, bold=True, color=C_BLACK, font_name=FONT_MONO,
-                valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-    # Right 42%: 3 numbered mechanisms + mini JSON snippet
-    rx, rw = lx + lw + 0.34, CONTENT_W - lw - 0.34  # 5.313 in
-    items = [
-        (
-            "1", "三态语义边界：彻底区分“不存在”与“不知”",
-            "• 确认值 (v_i ∈ Γ_i)：有充分声学/文本证据支撑的取值，含显式否定（如 false 或空集合 []）；\n• 证据不足 (v_i = null)：冲突无法消解或观测缺失时强制拒答，绝不猜测填补。"
-        ),
-        (
-            "2", "组合合取查询：支持跨异构库任意条件切片",
-            "• 定义谓词集合 q = {(k_i, c_i)}_{i∈I}，仅保留所有显式字段严格满足的样本 P_q = {x | S*(x) ⊨ q}；\n• 示例：speaker_count ≥ 2 ∧ overlap = true ∧ reverb = high ∧ language = English；null 不计入负例。"
-        ),
-        (
-            "3", "结构与描述互补：兼顾程序可计算与长尾细节",
-            "• 19 个结构轴用于自动化聚类、统计与指标对比；\n• 10 个开放描述轴 d(x) 留住情感氛围、远场细节、声学假设等预定义枚举难以穷尽的信息。"
-        ),
+    rx = lx + lw + 0.24
+    rw = CONTENT_W - lw - 0.24
+    rules = [
+        ("规则 1：三态分明，不逼模型瞎猜", C_RED,
+         "每一项只有三种填法：① 确定有（填具体值）；② 确定没有（填“无”或“否”）；③ 证据不足看不清（老老实实填“不确定”）。杜绝把没听清的东西误写成“没有”。"),
+        ("规则 2：既能精确查表格，又能读故事", C_NAVY,
+         "前五维是整齐的开关和数字，方便电脑毫秒级批量查询和画误差热力图；第六块保留自由文字补充，确保不丢掉整体场景氛围。"),
     ]
-    iy = 1.24
-    ih = 1.05
-    igap = 0.12
-    for num, head, body in items:
-        add_rect(slide, rx, iy, rw, ih, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-        add_red_badge(slide, rx + 0.13, iy + 0.12, num, size=0.23, font_size=8.4)
-        add_textbox(slide, rx + 0.43, iy + 0.09, rw - 0.56, 0.28,
-                    text=head, font_size=9.7, bold=True, color=C_RED_DARK,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_textbox(slide, rx + 0.16, iy + 0.39, rw - 0.30, 0.60,
-                    text=body, font_size=8.5, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
-        iy += ih + igap
+    ry = 1.24
+    for t, col, d in rules:
+        add_rect(slide, rx, ry, rw, 1.32, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx, ry, 0.06, 1.32, fill=col, border=None)
+        add_textbox(slide, rx + 0.16, ry + 0.12, rw - 0.30, 0.26, text=t, font_size=9.5, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 0.16, ry + 0.44, rw - 0.30, 0.78, text=d, font_size=8.0, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
+        ry += 1.44
 
-    # Mini JSON snippet illustrating [] vs null
-    jy = iy + 0.03
-    jh = 1.72
-    add_rect(slide, rx, jy, rw, jh, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
-    add_rect(slide, rx, jy, rw, 0.27, fill=C_NAVY, border=None)
-    add_textbox(slide, rx + 0.14, jy, rw - 0.28, 0.27,
-                text="Schema 实例化语义示意（关键字段对比）", font_size=8.4, bold=True, color=C_WHITE,
-                valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    json_lines = [
-        ("{\n", C_TEXT, False),
-        ('  "language": "English",  "speaker_count": 2,\n', C_TEXT, False),
-        ('  "overlapping_speech": true,  "overlap_ratio": 0.15,\n', C_TEXT, False),
-        ('  "external_noise_type": [],        ', C_NAVY, True),
-        ('// 确认无噪声\n', C_MUTED, False),
-        ('  "background_music": null,         ', C_RED, True),
-        ('// 证据不足拒答\n', C_RED, False),
-        ('  "caption": "Casual indoor talk with laughter."\n', C_TEXT, False),
-        ("}", C_TEXT, False),
+    # Plain-Chinese sample card (looks like a real filled checkup slip)
+    add_rect(slide, rx, 4.16, rw, 2.24, fill=C_BG_LIGHT, border=C_BORDER_STRONG, border_pt=0.8)
+    add_rect(slide, rx, 4.16, rw, 0.34, fill=C_NAVY, border=None)
+    add_textbox(slide, rx + 0.16, 4.16, rw - 0.32, 0.34, text="真实体检单长什么样？（通俗示例）",
+                font_size=8.6, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    kv = [
+        ("语种", "英语（已由文字与音频交叉确认）"),
+        ("说话人数", "2 人（确定有抢话重叠，重叠占 15%）"),
+        ("背景音乐", "确定有"),
+        ("房间回声", "不确定（证据不足，不瞎填“无”！）"),
+        ("补充说明", "两位说话人在轻微背景乐下轻松对话，语速偏快"),
     ]
-    tbj = add_textbox(slide, rx + 0.14, jy + 0.33, rw - 0.26, jh - 0.38, margin=(0, 0, 0, 0))
-    p = tbj.text_frame.paragraphs[0]
-    p.line_spacing = 1.24
-    for seg, col, bld in json_lines:
-        r = p.add_run()
-        r.text = seg
-        r.font.size = Pt(8.5)
-        r.font.bold = bld
-        r.font.color.rgb = col
-        set_east_asian_font(r, FONT_MONO)
-
-    set_notes(slide, (
-        "【核心技术一：五层 Schema】这一页把 SURE-Tagger 最核心的“数据契约”讲清楚。\n"
-        "左侧是五层语义结构加上开放描述层：L1 词汇内容（6轴）、L2 说话人特征（5轴）、L3 时序交互（4轴）、L4 副语言（预留接口，当前 v1 未计分）、L5 声学场景（4轴），以及 D 开放描述层（10个打分轴）。合起来正好是论文反复提到的 29 个评测维度（19 个结构轴 + 10 个描述轴）。\n"
-        "右侧要特别强调 JSON 里的这一行对比：`external_noise_type: []` 代表系统有充分证据确认“没有任何外部噪声”，而 `background_music: null` 代表证据不足、明确拒答。在后续组合查询 P_q 中，null 既不满足 true 也不满足 false，这从根本上杜绝了把“漏检”误当成“负样本”的污染。"
-    ))
+    tb = add_textbox(slide, rx + 0.18, 4.62, rw - 0.34, 1.66, margin=(0, 0, 0, 0))
+    for j, (k, v) in enumerate(kv):
+        col = C_RED_DARK if "不确定" in v else C_NAVY
+        add_rich_para(tb.text_frame, [(f"{k}：", 8.1, True, col), (v, 8.0, False, C_TEXT)],
+                      first=(j == 0), line_spacing=1.24, space_after=5.5)
 
 
 def build_slide_06_pipeline(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="技术二：仅用 1.95–3.11B 轻量专家采证 + 单次 LLM 推理裁决，实现高精度与低幻觉兼得",
-        subtitle="证据驱动构建架构：将信号级感知与语义级裁决彻底解耦，所有原始证据保留可追溯日志",
+        title="妙招二 · 专家查证再拍板：小工具各司其职，大模型一次汇总",
+        tldr="数人数、听语种、查噪音交给轻量小专家，再把原始证据统一交 DeepSeek-V4-Pro 一次填好体检表。",
         page_num=6,
         chapter_idx=1,
-        viewpoint_label="技术启示：",
-        viewpoint_text="“专家模型采信号证据 + LLM 单次逻辑裁决”避免了端到端大模型硬猜声学细节的短板，是兼具工程可控性、可审计性与高精度的最优折中。",
+        takeaway="小专家干精确感知、大模型干逻辑汇总裁决——又准、又省算力、还不爱瞎编。",
     )
 
-    # Left 59%: Original Figure 2
-    lx, lw = MARGIN_X, 7.35
-    add_textbox(slide, lx, 1.16, lw, 0.25,
-                text="系统架构总览｜多源专家观测 → 证据融合裁决 → 跨库组合评测（论文原图 Figure 2）",
-                font_size=10.0, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 6.72
     add_image_fit(
         slide, FIG_DIR / "fig2_schema_state.png",
-        x=lx, y=1.45, w=lw, h=4.22, pad=0.06,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：arXiv:2610.32198v2 Fig.2；(a) 专业感知模型采集证据，(b) 单次 LLM 依据约束输出 S* 并保留溯源，(c) 跨库合取查询诊断。"
+        lx, 1.24, lw, 3.86,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：左边几个专门小工具先听出“语种、几个人、背景声、转写草稿”，中间核对冲突后汇总成表，右边即可跨库查模型短板。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Bottom parameter metrics strip under Fig 2
-    stats = [
-        ("3.91B", "全链路唯一总参数量", C_NAVY),
-        ("1.95–3.11B", "单条录音动态激活参数", C_RED),
-        ("1 次调用", "DeepSeek-V4-Pro 融合", C_NAVY),
-        ("+9.72 pt", "LLM 融合语种轴增益", C_RED),
+    kpis = [
+        ("39.1 亿", "全部小专家总大小", "体量很轻，不占大集群", C_NAVY),
+        ("19.5–31.1 亿", "每条录音实际启动", "按语种动态调用省算力", C_NAVY),
+        ("只调 1 次", "大模型汇总拍板", "DeepSeek-V4-Pro 单次填表", C_RED),
+        ("+9.72 个点", "语种准确率飙升", "88.90% → 98.62%", C_RED_DARK),
     ]
-    sw, sh, sgap = (lw - 0.30) / 4, 0.72, 0.10
-    sy = 5.74
-    for i, (num, lab, col) in enumerate(stats):
-        sx = lx + i * (sw + sgap)
-        add_rect(slide, sx, sy, sw, sh, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-        add_textbox(slide, sx, sy + 0.08, sw, 0.33,
-                    text=num, font_size=13.5, bold=True, color=col,
-                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_textbox(slide, sx, sy + 0.42, sw, 0.24,
-                    text=lab, font_size=7.9, color=C_SUB,
-                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    kw = (lw - 0.30) / 4
+    for i, (v, l, s, c) in enumerate(kpis):
+        kx = lx + i * (kw + 0.10)
+        add_rect(slide, kx, 5.26, kw, 1.14, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_textbox(slide, kx + 0.08, 5.38, kw - 0.16, 0.32, text=v, font_size=11.0, bold=True, color=c, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.08, 5.74, kw - 0.16, 0.22, text=l, font_size=7.6, bold=True, color=C_BLACK, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.08, 5.99, kw - 0.16, 0.32, text=s, font_size=6.6, color=C_SUB, align=PP_ALIGN.CENTER, line_spacing=1.15, margin=(0, 0, 0, 0))
 
-    # Right 37%: 3 numbered engineering blocks
-    rx, rw = lx + lw + 0.30, CONTENT_W - lw - 0.30  # 4.723 in
-    blocks = [
-        (
-            "1", "条件路由轻量专家矩阵",
-            [
-                ("动态语种路由", "FireRedLID 先做初判 → 中/英文路由至 MOSS-Diarize，其余语种路由至 DiariZen，避免单一模型水土不服。"),
-                ("正交声学取证", "协同 FireRedAED 检测声学事件、ASR 提取转写文本，形成带来源标签的证据集 O(x)。"),
-                ("极致轻量化", "相比 30B 级 Captioner，实际执行分支仅 1.95–3.11B，显著降低感知端显存与吞吐压力。"),
-            ]
-        ),
-        (
-            "2", ">90% 文本语种冲突裁决",
-            [
-                ("交叉一致性检查", "在送入 LLM 前，自动比对 LID 初判与 ASR 转写词的语种分布。"),
-                ("同组修订 / 跨组置空", "若 >90% 转写词属另一语种：与初判同属一个 diarization 组则修正标签；跨组冲突则强制置 null，杜绝错误级联。"),
-                ("全程留痕可审计", "原始观测与校验结果一并保留，供下游人工复核或版本回溯。"),
-            ]
-        ),
-        (
-            "3", "单次 LLM 证据融合推理",
-            [
-                ("约束化合成", "S*(x) = Φ(O(x), c)，由 DeepSeek-V4-Pro 在单次调用中整合字段定义与约束，生成结构值与开放描述。"),
-                ("消融实证有效", "在语种轴消融实验中，无 LLM 融合仅 88.90%，引入标准融合提示词后跃升至 98.62%（+9.72 pt）。"),
-            ]
-        ),
+    rx = lx + lw + 0.24
+    rw = CONTENT_W - lw - 0.24
+    steps = [
+        ("第一步 · 按需派轻量小专家取证", C_NAVY, [
+            "先用 FireRedLID 快速判断是什么语言；",
+            "中文或英文派给 MOSS-Diarize 分说话人，其他语种派给 DiariZen；",
+            "再用 FireRedAED 听背景音乐和噪音，加上识别模型输出文字草稿。",
+        ]),
+        ("第二步 · 发现证据打架就自动核对", C_RED, [
+            "如果转写出来的文字里超过 90% 是同一种语言，却和语种判断器冲突：",
+            "同属一个分人工具组的，自动按文字修正语种；跨组大冲突则老实标“不确定”，并把原始证据留底方便人查。",
+        ]),
+        ("第三步 · 大模型一次汇总，不瞎编", C_NAVY, [
+            "把所有小工具的原始发现和冲突记录，连同体检表格式要求一起交给 DeepSeek-V4-Pro；",
+            "它不直接听音频瞎猜，只做严谨的汇总裁决——仅此一步，语种准确率就从 88.90% 提到 98.62%。",
+        ]),
     ]
-    by = 1.26
-    bheights = [1.80, 1.78, 1.44]
-    bgap = 0.14
-    for (num, head, items), bh in zip(blocks, bheights):
-        add_rect(slide, rx, by, rw, bh, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.75)
-        add_red_badge(slide, rx + 0.13, by + 0.12, num, size=0.23, font_size=8.4)
-        add_textbox(slide, rx + 0.43, by + 0.09, rw - 0.56, 0.28,
-                    text=head, font_size=10.0, bold=True, color=C_RED_DARK,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_rect(slide, rx + 0.13, by + 0.40, rw - 0.26, 0.01, fill=C_BORDER, border=None)
-        tb = add_textbox(slide, rx + 0.14, by + 0.46, rw - 0.26, bh - 0.52, margin=(0, 0, 0, 0))
-        for j, (bk, bv) in enumerate(items):
-            add_rich_para(
-                tb.text_frame,
-                [("• ", 8.8, True, C_NAVY), (f"{bk}：", 8.7, True, C_BLACK), (bv, 8.4, False, C_TEXT)],
-                first=(j == 0), line_spacing=1.20, space_after=4.0
-            )
-        by += bh + bgap
-
-    set_notes(slide, (
-        "【核心技术二：证据驱动构建流水线】这一页看架构。左侧是论文原图 Figure 2，清晰展示三个阶段：(a) 专业感知模型采集局部证据，(b) LLM 依据证据与约束整合出 S*，(c) 在跨库数据集上执行合取查询。\n"
-        "最值得关注的工程亮点有两个：第一是“轻”，所有可达分支唯一参数总计仅 3.91B，单条录音只激活 1.95–3.11B；第二是“稳”，在进 LLM 之前先做一条硬规则语种冲突校验（>90% 转写词冲突时，同组修订、跨组置 null），避免 LID 一错错到底。\n"
-        "而且消融证明，LLM 不是简单做 JSON 格式搬运工——它把语种轴准确率从 88.90% 拔高到 98.62%，实打实提升了 +9.72 个百分点。"
-    ))
+    sy = 1.24
+    shs = [1.72, 1.66, 1.56]
+    for (t, col, pts), sh in zip(steps, shs):
+        add_rect(slide, rx, sy, rw, sh, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx, sy, 0.06, sh, fill=col, border=None)
+        add_textbox(slide, rx + 0.16, sy + 0.11, rw - 0.30, 0.25, text=t, font_size=9.5, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_rect(slide, rx + 0.16, sy + 0.40, rw - 0.32, 0.012, fill=C_BORDER, border=None)
+        tb = add_textbox(slide, rx + 0.16, sy + 0.49, rw - 0.30, sh - 0.56, margin=(0, 0, 0, 0))
+        for j, pt in enumerate(pts):
+            add_rich_para(tb.text_frame, [("▸ ", 7.9, True, col), (pt, 7.9, False, C_TEXT)],
+                          first=(j == 0), line_spacing=1.24, space_after=4.5)
+        sy += sh + 0.11
 
 
-def build_slide_07_tagbench(prs: Presentation) -> None:
+def build_slide_07_benchmark(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="评测基座：Tag-Bench 融合 650 真实录音与 500 智能体可控合成场景，攻克组合条件真值缺失",
-        subtitle="基准构建方法：既保留真实声学多样性，又用约束验证的智能体合成管线补齐多条件共现的稀缺样本",
+        title="考场设计 · Tag-Bench：650 条真实录音 + 500 条可控合成场景",
+        tldr="为了公平考出谁填体检表最准，作者造了真实+合成双考场，并按“实际播出的声音”核对答案，绝不照抄提示词。",
         page_num=7,
         chapter_idx=1,
-        viewpoint_label="技术启示：",
-        viewpoint_text="坚持“冻结脚本 + 渲染日志 + 音频实测”构建真值而非盲信 Prompt 配方，配合 null=1 的三档防胡猜计分，为富语音标注树立了可信标尺。",
+        takeaway="好考场决定真本事——靠真实音频核对答案加三档防蒙猜计分，给富语音标注立下了靠谱标尺。",
     )
 
-    # Top wide banner: Original Figure 3 (very wide aspect ratio 2030x540 ≈ 3.76:1)
-    add_textbox(slide, MARGIN_X, 1.14, CONTENT_W, 0.24,
-                text="Tag-Bench 智能体可控合成与真实录音融合管线（论文原图 Figure 3）",
-                font_size=10.0, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 6.72
     add_image_fit(
         slide, FIG_DIR / "fig3_tag_bench.png",
-        x=MARGIN_X, y=1.40, w=CONTENT_W, h=3.02, pad=0.06,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：arXiv:2610.32198v2 Fig.3；从 Schema 派生因子空间出发，经智能体编排 TTS/VC/混音/声学渲染产出 500 场景，与 650 真实录音汇总为 1,150 条。"
+        lx, 1.24, lw, 5.14,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：上半部用程序精确控制人数、语速、背景乐和回声，合成出 500 条带确切答案的录音；下半部再拼上 650 条公开真实录音。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Bottom 4 structured cards (clean, balanced horizontal grid)
-    cards = [
-        (
-            "01", "1,150 条双源评测样本", C_NAVY,
-            "650 真实录音 + 500 合成场景",
-            [
-                ("真实语料 (650)", "AMI、FLEURS、LibriSpeech、DESED、FSD50K，覆盖会议/朗读/事件噪声"),
-                ("可控合成 (500)", "定向补齐真实语料中稀缺的高重叠、多说话人、强混响组合条件"),
-            ]
-        ),
-        (
-            "02", "396 基础组合因子空间", C_RED,
-            "11 × 3 × 3 × 2 × 2 = 396 合法组合",
-            [
-                ("逻辑约束过滤", "11 类合法说话人交互模式（I01–I11，杜绝“多人却无切换无重叠”无效场景）"),
-                ("声学与语言扩展", "叠加 3 语速 × 3 SNR × 2 音乐 × 2 混响，并扩至中英码转换及额外 8 语种"),
-            ]
-        ),
-        (
-            "03", "反“配方即真值”校准", C_NAVY,
-            "严防合成渲染偏差污染 GT",
-            [
-                ("合成侧真值", "依据冻结脚本、渲染日志与最终渲染音频实测值生成，拒绝照搬输入 Prompt"),
-                ("真实侧补全", "保留源库标签，缺失项用 Qwen3.5-Omni-Plus 补全并经人工逐项复核，不确定留 null"),
-            ]
-        ),
-        (
-            "04", "29 轴三档防套利计分", C_RED,
-            "鼓励诚实拒答、严惩胡编幻觉",
-            [
-                ("19 结构轴", "有效非 null 得 2·Sim ∈ [0,2]；显式 null 得 1；缺失/非法/报错得 0"),
-                ("10 描述轴", "DeepSeek-V4-Pro 连续打分 [0,2]（null=1.0），并用 Grok 4.7 双裁判复验"),
-            ]
-        ),
+    rx = lx + lw + 0.24
+    rw = CONTENT_W - lw - 0.24
+    blocks = [
+        ("1,150 条双源考题（真假搭配更全面）", C_NAVY,
+         "• 真实录音 650 条：选自 AMI、FLEURS、LibriSpeech、DESED、FSD50K 五个公开库，还原真实杂乱环境；\n• 可控合成 500 条：覆盖多语种及中英夹杂，把各种复杂组合都考一遍。"),
+        ("396 种基础声学组合（专治疑难杂症）", C_NAVY,
+         "把 11 种说话人交互模式（单人、轮流、抢话等）× 3 种语速 × 3 档噪声强度 × 有无背景乐 × 两种回声程度做交叉组合，确保不漏掉极端角落。"),
+        ("反“照抄提示词当答案”（核对真声音）", C_RED,
+         "合成音频不会偷懒照抄当初写的剧本提示词当真值，而是按实际渲染日志与音频实测值核定；真实录音缺失项用 Qwen3.5-Omni-Plus 补齐并经人工复核，实在听不清就保留“不确定”。"),
+        ("三档防蒙猜计分规则（总分 0–2 分制）", C_RED,
+         "• 答对且给出确定值：最高拿 2 分；\n• 老老实实填“不确定”：只拿 1 分（不会靠交白卷拿满分）；\n• 漏填、乱填格式错误：直接拿 0 分。\n10 项补充描述由 DeepSeek-V4-Pro 统一打分，保证公平。"),
     ]
-    cw, ch, cgap = (CONTENT_W - 0.36) / 4, 1.94, 0.12
-    cy = 4.54
-    for i, (num, title, col, sub, bullets) in enumerate(cards):
-        cx = MARGIN_X + i * (cw + cgap)
-        add_rect(slide, cx, cy, cw, ch, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.75)
-        add_rect(slide, cx, cy, cw, 0.05, fill=col, border=None)
-        add_textbox(slide, cx + 0.13, cy + 0.10, 0.36, 0.28,
-                    text=num, font_size=12.0, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.45, cy + 0.10, cw - 0.54, 0.28,
-                    text=title, font_size=9.7, bold=True, color=C_BLACK,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_rect(slide, cx + 0.13, cy + 0.41, cw - 0.26, 0.24, fill=C_RED_PALE if col == C_RED else C_NAVY_PALE, border=None)
-        add_textbox(slide, cx + 0.17, cy + 0.41, cw - 0.34, 0.24,
-                    text=sub, font_size=7.9, bold=True, color=col,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-        tb = add_textbox(slide, cx + 0.13, cy + 0.72, cw - 0.24, 1.15, margin=(0, 0, 0, 0))
-        for j, (bk, bv) in enumerate(bullets):
-            add_rich_para(
-                tb.text_frame,
-                [("▪ ", 8.5, True, col), (f"{bk}：", 8.3, True, C_BLACK), (bv, 8.1, False, C_TEXT)],
-                first=(j == 0), line_spacing=1.20, space_after=4.5
-            )
-
-    set_notes(slide, (
-        "【评测基座 Tag-Bench】好工具必须有好尺子。因为原图 Figure 3 是超宽长图（2030×540），我们特意把它放在上半区通栏展示，确保每个环节都清晰可读。\n"
-        "下半区四张卡片浓缩了 Tag-Bench 最硬核的四个工程设计：\n"
-        "1. 双源构成：650 条真实录音 + 500 条合成场景 = 1,150 条；\n"
-        "2. 396 基础组合因子空间：先用逻辑约束剔除无效交互，只留 11 类合法模式（比如两人持续重叠、主讲+插话重叠等），再和语速/SNR/音乐/混响做笛卡尔积；\n"
-        "3. 反“配方即真值”：这是很多合成 Benchmark 容易翻车的地方——合成音频真正渲染出来后，语速、重叠比和信噪比可能跟输入 Prompt 有偏差，所以必须实测；\n"
-        "4. 2/1/0 三档防套利计分：胡猜错给 0 分，诚实说不知道（null）给 1 分，答对给最高 2 分。"
-    ))
+    by = 1.24
+    bhs = [1.20, 1.12, 1.32, 1.22]
+    for (t, col, d), bh in zip(blocks, bhs):
+        add_rect(slide, rx, by, rw, bh, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx, by, 0.06, bh, fill=col, border=None)
+        add_textbox(slide, rx + 0.16, by + 0.10, rw - 0.30, 0.24, text=t, font_size=9.2, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 0.16, by + 0.38, rw - 0.30, bh - 0.44, text=d, font_size=7.7, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
+        by += bh + 0.10
 
 
-def build_slide_08_annotation_results(prs: Presentation) -> None:
+def build_slide_08_exp1_bench(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="实证一：Tag-Bench 29 维拿下 25/29（真实）与 24/29（合成）第一，人工盲评胜率 79.5%",
-        subtitle="富语音标注质量评估：所有方法均采用同一 DeepSeek-V4-Pro 完成 Schema 构建，确保感知证据来源的公平对照",
+        title="实证一 · 标注质量：真实 25/29 项、合成 24/29 项拿第一",
+        tldr="不管是机器自动核对、换另一家大模型当裁判，还是请真人听音盲评，SURE-Tagger 都大幅胜出。",
         page_num=8,
         chapter_idx=2,
-        viewpoint_label="核心判断：",
-        viewpoint_text="无论是自动 29 轴得分、双 LLM 裁判交叉复验、人工层盲评还是标签重合成听测，SURE-Tagger 均对端到端 Caption/Omni 基线形成压倒性优势。",
+        takeaway="把感知专家和汇总大模型拆开组合，打出来的录音体检表比端到端大通才准出不止一个档次。",
     )
 
-    # Left 50%: High-DPI cropped Fig 4 radar chart
-    lx, lw = MARGIN_X, 6.22
-    add_textbox(slide, lx, 1.16, lw, 0.24,
-                text="29 轴相对性能得分（RPS）雷达图（论文 PDF P6 原图裁切）",
-                font_size=9.8, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 5.55
     add_image_fit(
         slide, FIG_DIR / "fig4_rps_radar.png",
-        x=lx, y=1.43, w=lw, h=4.68, pad=0.06,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：Fig.4；各轴最高分归一化至 1.0；紫色外圈 SURE-Tagger 在多数维度包络基线。"
+        lx, 1.24, lw, 5.14,
+        pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：红色曲线（SURE-Tagger）在几乎所有方向上都稳稳包住灰蓝对手，尤其“几个人说话”和“停顿节奏”领先幅度最大。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Compact highlight strip under radar
-    add_rect(slide, lx, 6.13, lw, 0.36, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.6)
-    add_textbox(slide, lx + 0.12, 6.13, lw - 0.24, 0.36,
-                text="联合总分 77.28%：领先 Qwen3-Omni-Flash +16.35 pt，领先 Qwen-Omni-Captioner +19.08 pt",
-                font_size=8.6, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER,
-                valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    rx = lx + lw + 0.22
+    rw = CONTENT_W - lw - 0.22
+    add_textbox(slide, rx, 1.24, rw, 0.24, text="Tag-Bench 各维度综合得分表（%，越高越准）",
+                font_size=8.9, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
 
-    # Right 47%: Native Table 1 + 3 compact proof callouts
-    rx, rw = lx + lw + 0.28, CONTENT_W - lw - 0.28  # 5.873 in
-    add_textbox(slide, rx, 1.16, rw, 0.24,
-                text="表 1｜Tag-Bench 绝对得分（%，↑，所有管线共享 DeepSeek-V4-Pro 推理）",
-                font_size=9.6, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-
-    headers = ["子集 / 方法", "L1", "L2", "L3", "L5", "Struct(19)", "D(10)", "总分(29)"]
+    headers = ["测试子集 / 方法", "词汇", "说话人", "停顿", "背景声", "固定19项", "描述10项", "总分29项"]
     rows = [
-        ("Real · Omni-Flash", "79.52", "55.76", "53.86", "55.20", "62.74", "62.89", "62.79", False),
-        ("Real · Captioner", "50.29", "54.00", "49.74", "57.64", "52.70", "48.44", "51.23", False),
-        ("Real · SURE-Tagger", "84.38", "80.62", "81.84", "81.07", "82.16", "65.09", "76.28", True),
-        ("Synth · Omni-Flash", "66.48", "42.29", "50.79", "50.44", "53.44", "55.67", "54.21", False),
-        ("Synth · Captioner", "55.41", "75.94", "66.51", "63.15", "64.78", "61.17", "63.54", False),
-        ("Synth · SURE-Tagger", "94.46", "79.10", "80.94", "82.20", "84.99", "67.27", "78.88", True),
-        ("Comb · Omni-Flash", "72.27", "56.00", "55.86", "58.11", "61.55", "59.74", "60.93", False),
-        ("Comb · Captioner", "52.67", "65.71", "59.56", "66.27", "60.41", "53.98", "58.20", False),
-        ("Comb · SURE-Tagger", "86.84", "81.01", "81.48", "82.15", "83.19", "66.04", "77.28", True),
+        ["真实 · Qwen3-Omni-Flash", "79.52", "55.76", "53.86", "55.20", "62.74", "62.89", "62.79"],
+        ["真实 · Qwen-Omni-Captioner", "50.29", "54.00", "49.74", "57.64", "52.70", "48.44", "51.23"],
+        ["真实 · SURE-Tagger", "84.38", "80.62", "81.84", "81.07", "82.16", "65.09", "76.28"],
+        ["合成 · Qwen3-Omni-Flash", "66.48", "42.29", "50.79", "50.44", "53.44", "55.67", "54.21"],
+        ["合成 · Qwen-Omni-Captioner", "55.41", "75.94", "66.51", "63.15", "64.78", "61.17", "63.54"],
+        ["合成 · SURE-Tagger", "94.46", "79.10", "80.94", "82.20", "84.99", "67.27", "78.88"],
+        ["合并 1,150 条 · SURE-Tagger", "86.84", "81.01", "81.48", "82.15", "83.19", "66.04", "77.28"],
     ]
-    col_w = [1.65, 0.56, 0.56, 0.56, 0.56, 0.72, 0.58, 0.683]
-    rh_list = [0.34] + [0.295] * len(rows)
-    tsh = slide.shapes.add_table(len(rows) + 1, len(headers), Inches(rx), Inches(1.43),
-                                 Inches(rw), Inches(sum(rh_list)))
-    tbl = tsh.table
-    for ci, cw in enumerate(col_w):
-        tbl.columns[ci].width = Inches(cw)
-    for ri, rh in enumerate(rh_list):
-        tbl.rows[ri].height = Inches(rh)
+    tbl_sh = slide.shapes.add_table(len(rows) + 1, 8, Inches(rx), Inches(1.52), Inches(rw), Inches(2.50))
+    tbl = tbl_sh.table
+    for ci, w in enumerate([1.88, 0.63, 0.66, 0.63, 0.65, 0.72, 0.72, 0.713]):
+        tbl.columns[ci].width = Inches(w)
+    tbl.rows[0].height = Inches(0.32)
+    for ci, h in enumerate(headers):
+        style_table_cell(tbl.cell(0, ci), h, size=6.9, bold=True, color=C_WHITE, bg=C_NAVY,
+                         align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER, border_hex="1F3A5F", pad_lr=0.025)
+    for ri, rdata in enumerate(rows):
+        tbl.rows[ri + 1].height = Inches(0.31)
+        is_sure = ri in (2, 5, 6)
+        for ci, val in enumerate(rdata):
+            style_table_cell(
+                tbl.cell(ri + 1, ci), val, size=6.9,
+                bold=is_sure and ci in (0, 7),
+                color=C_RED_DARK if (is_sure and ci in (0, 7)) else C_TEXT,
+                bg=C_RED_PALE if is_sure else (C_BG_LIGHT if ri % 2 == 1 else C_WHITE),
+                align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER,
+                border_hex="F6C8CA" if is_sure else "D9D9D9", pad_lr=0.025
+            )
 
-    for ci, htext in enumerate(headers):
-        cell = tbl.cell(0, ci)
-        cell.fill.solid()
-        cell.fill.fore_color.rgb = C_NAVY
-        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        set_cell_margins(cell, 0.03, 0.03, 0.02, 0.02)
-        set_cell_border(cell, "1F3A5F", 0.5)
-        p = cell.text_frame.paragraphs[0]
-        p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
-        r = p.add_run()
-        r.text = htext
-        r.font.size = Pt(7.9)
-        r.font.bold = True
-        r.font.color.rgb = C_WHITE
-        set_east_asian_font(r)
-
-    for ri, row in enumerate(rows, start=1):
-        vals, is_sure = row[:-1], row[-1]
-        bg_col = C_RED_PALE if is_sure else (C_WHITE if ri % 2 == 1 else C_BG_LIGHT)
-        for ci, val in enumerate(vals):
-            cell = tbl.cell(ri, ci)
-            cell.fill.solid()
-            cell.fill.fore_color.rgb = bg_col
-            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-            set_cell_margins(cell, 0.035, 0.03, 0.015, 0.015)
-            set_cell_border(cell, "C7000B" if is_sure else "D9D9D9", 0.8 if is_sure else 0.5)
-            p = cell.text_frame.paragraphs[0]
-            p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
-            r = p.add_run()
-            r.text = val
-            r.font.size = Pt(7.9)
-            r.font.bold = is_sure
-            r.font.color.rgb = C_RED_DARK if (is_sure and ci in (0, 5, 7)) else (C_BLACK if is_sure else C_TEXT)
-            set_east_asian_font(r)
-
-    # 3 Hard Proof Callouts below Table 1
-    proofs = [
-        ("79.5%", "人工层盲评胜率（表 10）",
-         "200 条独立盲评中 159 次选中 SURE-Tagger；L2 说话人达 95.0%，L3 时序结构达 90.0%，显著超越 Omni-Flash (23) 与 Captioner (1)。", C_RED),
-        ("零反转", "跨 LLM 裁判稳健性（表 7）",
-         "描述性 10 轴换用 Grok 4.7 重评（不重跑生成）：SURE 66.45% > Omni-Flash 64.90% > Captioner 50.72%，方法排序完全保持一致。", C_NAVY),
-        ("59.1%", "标签重合成听测偏好（表 11）",
-         "基于标签条件重合成语音的人类偏好：SURE-Tagger 59.1% vs Captioner 27.3%；双人一致偏好 36.4% vs 0.0%，证明标签保留了可还原声学信息。", C_RED),
+    ev = [
+        ("79.5%", "人工盲评绝对偏好", "200 条独立对比中 159 条选 SURE-Tagger；其中“几个人说话”赢 95.0%，“停顿节奏”赢 90.0%。", C_RED),
+        ("换裁判仍第 1", "排除“偏袒自己人”嫌疑", "把补充描述的打分裁判换成 Grok 4.7 后排名不变：SURE-Tagger 66.45 > Omni-Flash 64.90 > 自由描述 50.72。", C_NAVY),
+        ("59.1%", "按标签重新合成音频听测", "把体检单交给合成工具还原声音让人盲听：59.1% 偏爱 SURE-Tagger，仅 27.3% 选自由描述。", C_NAVY),
     ]
-    py = 4.54
-    ph = 0.60
-    pgap = 0.075
-    for badge, ptitle, pdesc, col in proofs:
-        add_rect(slide, rx, py, rw, ph, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-        add_rect(slide, rx, py, 0.90, ph, fill=C_RED_PALE if col == C_RED else C_NAVY_PALE, border=None)
-        add_rect(slide, rx, py, 0.05, ph, fill=col, border=None)
-        add_textbox(slide, rx + 0.05, py, 0.85, ph,
-                    text=badge, font_size=12.0, bold=True, color=col,
+    for i, (v, t, d, col) in enumerate(ev):
+        ey = 4.18 + i * 0.76
+        add_rect(slide, rx, ey, rw, 0.68, fill=C_RED_PALE if col == C_RED else C_BG_LIGHT,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.75)
+        add_rect(slide, rx, ey, 0.055, 0.68, fill=col, border=None)
+        add_textbox(slide, rx + 0.14, ey + 0.06, 1.32, 0.56, text=v, font_size=11.0, bold=True, color=col,
                     align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        tb = add_textbox(slide, rx + 1.00, py + 0.05, rw - 1.12, ph - 0.08,
-                         valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_rich_para(
-            tb.text_frame,
-            [(f"{ptitle}：", 8.6, True, C_BLACK), (pdesc, 7.9, False, C_TEXT)],
-            first=True, line_spacing=1.18, space_after=0
-        )
-        py += ph + pgap
-
-    set_notes(slide, (
-        "【实证一：Tag-Bench 标注质量】这一页用雷达图、主表和三重独立旁证交叉锁定结论。\n"
-        "左边雷达图可以直观看到，紫色 SURE-Tagger 几乎撑满了全部 29 条轴；在真实语料上拿下 25/29 维度第一，在合成语料上拿下 24/29 第一。\n"
-        "右侧表 1 是公平对比——三套系统最后都用同一个 DeepSeek-V4-Pro 生成 Schema，唯一的变量就是前端观测证据质量。SURE-Tagger 结构化 19 轴平均分 83.19%（领先基线超过 21 个百分点），连开放描述 10 轴都反超到 66.04%。\n"
-        "下面三张卡片回应审稿人最容易挑剔的三个质疑：第一，人看觉不觉得好？盲评 159/200（79.5%）选它，L2 说话人高达 95%；第二，换裁判会翻转吗？换 Grok 4.7 排序零变化；第三，这些标签真的保留了语音信息吗？条件重合成听测 59.1% vs 27.3%，且双人一致投给 Captioner 的比例是 0%。"
-    ))
+        add_textbox(slide, rx + 1.56, ey + 0.09, rw - 1.70, 0.22, text=t, font_size=8.4, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 1.56, ey + 0.33, rw - 1.70, 0.30, text=d, font_size=7.0, color=C_TEXT, line_spacing=1.18, margin=(0, 0, 0, 0))
 
 
-def build_slide_09_compositional_eval(prs: Presentation) -> None:
+def build_slide_09_exp2_diag(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="实证二：跨 10 数据集重组 6 大声学条件簇，精准暴露 7 款主流 ASR 模型的隐蔽崩溃场景",
-        subtitle="组合式评测（1,000 条样本：英 500 / 中 400 / 泰 100）：仅用 23 个音频侧属性聚类，不含数据源、语种、文本及 ASR 错误",
+        title="实证二 · 定位短板：聚出 6 类声音环境，扒出 7 款模型死角",
+        tldr="跨 10 个数据集按声音特征聚成 6 类场景后，发现几乎所有大牌模型都在“极短又吵”的录音上集体翻车。",
         page_num=9,
         chapter_idx=2,
-        viewpoint_label="核心判断：",
-        viewpoint_text="基于 SURE-Tagger 属性聚类的误差方差解释力达 Captioner 的 15.8 倍（η²=0.348 vs 0.022），第一次让模型短板脱离数据集壳子、真正可定位。",
+        takeaway="体检表定位错因的能力是自由描述的 15.8 倍——模型的盲区第一次真正看得见、摸得着。",
     )
 
-    # Left 46%: Two stacked original paper figures (Fig 5 & Fig 6)
-    lx, lw = MARGIN_X, 5.60
-    add_textbox(slide, lx, 1.13, lw, 0.22,
-                text="① 跨库属性空间重叠（论文原图 Fig.5：MDS 投影）",
-                font_size=9.1, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 5.45
     add_image_fit(
         slide, FIG_DIR / "fig5_mds_space.png",
-        x=lx, y=1.37, w=lw, h=2.55, pad=0.04,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：Fig.5；同库内高度分散、跨库间大量重叠，说明按“声学条件”评测远优于按库名。",
-        caption_h=0.20, caption_size=7.0
+        lx, 1.24, lw, 2.52,
+        pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：不同数据集的录音在声学特征上其实高度重叠，靠“数据集名字”分组太粗糙。",
+        caption_h=0.28, caption_size=6.8,
     )
-
-    add_textbox(slide, lx, 3.98, lw, 0.22,
-                text="② 单条件与组合条件 WER 热力图（论文原图 Fig.6：500 英文子集）",
-                font_size=9.1, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
     add_image_fit(
         slide, FIG_DIR / "fig6_hotwer.png",
-        x=lx, y=4.22, w=lw, h=2.24, pad=0.04,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：Fig.6；Qwen3-ASR 短音频 WER=47.6%，叠加“高非语音 ≥25%”后暴涨至 83.8%。",
-        caption_h=0.20, caption_size=7.0
+        lx, 3.88, lw, 2.50,
+        pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：把多个条件一叠加，短录音遇到高非人声杂音时错误率立刻飙红。",
+        caption_h=0.28, caption_size=6.8,
     )
 
-    # Right 52%: Native color-coded Table 2 Heatmap + η² diagnostic card
-    rx, rw = lx + lw + 0.26, CONTENT_W - lw - 0.26  # 6.513 in
-    add_textbox(slide, rx, 1.13, rw, 0.22,
-                text="表 2｜7 款主流 ASR 模型在 6 大冻结声学条件簇的错误率（%, ↓，微平均）",
-                font_size=9.4, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    rx = lx + lw + 0.22
+    rw = CONTENT_W - lw - 0.22
+    add_textbox(slide, rx, 1.24, rw, 0.24, text="7 款主流语音识别模型在 6 类声音环境下的词/字错率（%，越红越惨）",
+                font_size=8.3, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
 
-    headers = [
-        "ASR 模型",
-        "C00 (n=341)\n中长干声",
-        "C01 (n=122)\n短低 SNR",
-        "C02 (n=286)\n短中混响",
-        "C03 (n=196)\n长纯净",
-        "C04 (n=17)\n极短稀疏",
-        "C05 (n=38)\n短噪含音乐",
+    headers = ["模型名称", "中长干声", "短且很吵", "短中混响", "长且纯净", "极短稀疏", "短噪带乐"]
+    rows = [
+        ["Parakeet-TDT", "15.47", "48.06", "14.84", "20.18", "100.00", "100.00"],
+        ["Qwen3-ASR-1.7B", "14.70", "21.53", "12.59", "5.12", "86.36", "17.26"],
+        ["MOSS-Transcribe", "12.50", "36.43", "12.83", "15.03", "55.71", "91.30"],
+        ["SenseVoiceSmall", "10.04", "25.00", "10.00", "13.67", "18.18", "34.78"],
+        ["Whisper large-v3 turbo", "17.82", "51.55", "18.35", "17.82", "104.55", "130.43"],
+        ["Granite Speech 4.1", "15.51", "24.81", "16.04", "22.06", "33.33", "73.91"],
+        ["FunASR-Flash", "13.90", "19.85", "13.03", "11.25", "86.36", "13.57"],
     ]
-    data = [
-        ("Parakeet-TDT",          [15.47, 48.06, 14.84, 20.18, 100.00, 100.00]),
-        ("Qwen3-ASR-1.7B",        [14.70, 21.53, 12.59,  5.12,  86.36,  17.26]),
-        ("MOSS-Transcribe",       [12.50, 36.43, 12.83, 15.03,  85.71,  91.30]),
-        ("SenseVoiceSmall",       [10.04, 25.00, 10.00, 13.67,  18.18,  34.78]),
-        ("Whisper large-v3 turbo",[17.82, 51.55, 18.35, 17.82, 104.55, 130.43]),
-        ("Granite Speech 4.1",    [15.51, 24.81, 16.04, 22.06,  33.33,  73.91]),
-        ("FunASR-Flash",          [13.90, 19.85, 13.03, 11.25,  86.36,  13.57]),
-    ]
+    tbl_sh = slide.shapes.add_table(len(rows) + 1, 7, Inches(rx), Inches(1.52), Inches(rw), Inches(2.68))
+    tbl = tbl_sh.table
+    for ci, w in enumerate([1.72, 0.82, 0.82, 0.82, 0.82, 0.85, 0.853]):
+        tbl.columns[ci].width = Inches(w)
+    tbl.rows[0].height = Inches(0.34)
+    for ci, h in enumerate(headers):
+        style_table_cell(tbl.cell(0, ci), h, size=7.1, bold=True, color=C_WHITE, bg=C_NAVY,
+                         align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER, border_hex="1F3A5F", pad_lr=0.025)
+    for ri, rdata in enumerate(rows):
+        tbl.rows[ri + 1].height = Inches(0.334)
+        for ci, val in enumerate(rdata):
+            bg = C_BG_LIGHT if ri % 2 == 1 else C_WHITE
+            fg = C_TEXT
+            bold = (ci == 0)
+            if ci > 0:
+                num = float(val)
+                if num >= 70:
+                    bg, fg, bold = RGBColor(0xF6, 0xC8, 0xCA), C_RED_DARK, True
+                elif num >= 30:
+                    bg, fg = C_AMBER_BG, C_AMBER_TXT
+                elif num <= 10:
+                    bg, fg = C_GREEN_BG, C_GREEN_TXT
+            style_table_cell(tbl.cell(ri + 1, ci), val, size=7.2, bold=bold, color=fg, bg=bg,
+                             align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER, pad_lr=0.025)
 
-    def heat_color(val: float) -> Tuple[RGBColor, RGBColor, bool]:
-        if val >= 80.0:
-            return RGBColor(0xC7, 0x00, 0x0B), C_WHITE, True
-        if val >= 45.0:
-            return RGBColor(0xF4, 0xB8, 0xBB), C_RED_DARK, True
-        if val >= 20.0:
-            return RGBColor(0xFD, 0xEB, 0xEC), C_BLACK, False
-        if val <= 10.5:
-            return RGBColor(0xE8, 0xF1, 0xEA), RGBColor(0x1B, 0x5E, 0x20), True
-        return C_WHITE, C_TEXT, False
-
-    col_w = [1.85] + [0.777] * 6
-    rh_list = [0.46] + [0.39] * len(data)
-    tsh = slide.shapes.add_table(len(data) + 1, 7, Inches(rx), Inches(1.38),
-                                 Inches(rw), Inches(sum(rh_list)))
-    tbl = tsh.table
-    for ci, cw in enumerate(col_w):
-        tbl.columns[ci].width = Inches(cw)
-    for ri, rh in enumerate(rh_list):
-        tbl.rows[ri].height = Inches(rh)
-
-    for ci, htext in enumerate(headers):
-        cell = tbl.cell(0, ci)
-        cell.fill.solid()
-        cell.fill.fore_color.rgb = C_NAVY
-        cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-        set_cell_margins(cell, 0.03, 0.03, 0.02, 0.02)
-        set_cell_border(cell, "1F3A5F", 0.5)
-        p = cell.text_frame.paragraphs[0]
-        p.alignment = PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER
-        p.line_spacing = 1.08
-        r = p.add_run()
-        r.text = htext
-        r.font.size = Pt(7.5)
-        r.font.bold = True
-        r.font.color.rgb = C_WHITE
-        set_east_asian_font(r)
-
-    for ri, (mname, vals) in enumerate(data, start=1):
-        c0 = tbl.cell(ri, 0)
-        c0.fill.solid()
-        c0.fill.fore_color.rgb = C_BG_LIGHT if ri % 2 == 0 else C_WHITE
-        c0.vertical_anchor = MSO_ANCHOR.MIDDLE
-        set_cell_margins(c0, 0.06, 0.03, 0.02, 0.02)
-        set_cell_border(c0, "D9D9D9", 0.5)
-        p0 = c0.text_frame.paragraphs[0]
-        r0 = p0.add_run()
-        r0.text = mname
-        r0.font.size = Pt(8.1)
-        r0.font.bold = (mname == "Qwen3-ASR-1.7B")
-        r0.font.color.rgb = C_BLACK
-        set_east_asian_font(r0)
-
-        for ci, v in enumerate(vals, start=1):
-            bg_c, txt_c, bld = heat_color(v)
-            cell = tbl.cell(ri, ci)
-            cell.fill.solid()
-            cell.fill.fore_color.rgb = bg_c
-            cell.vertical_anchor = MSO_ANCHOR.MIDDLE
-            set_cell_margins(cell, 0.02, 0.02, 0.02, 0.02)
-            set_cell_border(cell, "D9D9D9", 0.5)
-            p = cell.text_frame.paragraphs[0]
-            p.alignment = PP_ALIGN.CENTER
-            r = p.add_run()
-            r.text = f"{v:.2f}"
-            r.font.size = Pt(8.1)
-            r.font.bold = bld
-            r.font.color.rgb = txt_c
-            set_east_asian_font(r)
-
-    # Color legend strip
-    add_textbox(slide, rx, 4.61, rw, 0.22,
-                text="色阶说明：  ■ 深红 ≥80%（严重崩溃/幻觉超插）    ■ 粉红 45–80%    ■ 浅红 20–45%    ■ 浅绿 ≤10.5%（优势区）",
-                font_size=7.4, color=C_SUB, margin=(0, 0, 0, 0))
-
-    # Big η² diagnostic insight card
-    add_rect(slide, rx, 4.89, rw, 0.86, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.8)
-    add_rect(slide, rx, 4.89, 0.06, 0.86, fill=C_RED, border=None)
-    # Left big metric
-    add_textbox(slide, rx + 0.16, 4.97, 1.55, 0.44,
-                text="15.8×", font_size=24, bold=True, color=C_RED,
+    # Explanation power highlight card
+    add_rect(slide, rx, 4.38, rw, 1.02, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.85)
+    add_rect(slide, rx, 4.38, 0.065, 1.02, fill=C_RED, border=None)
+    add_textbox(slide, rx + 0.18, 4.50, 1.72, 0.78, text="15.8 倍", font_size=22.0, bold=True, color=C_RED,
                 align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_textbox(slide, rx + 0.14, 5.40, 1.60, 0.26,
-                text="η² 误差解释力倍数", font_size=7.8, bold=True, color=C_RED_DARK,
-                align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_rect(slide, rx + 1.82, 4.99, 0.012, 0.66, fill=C_RED_MID, border=None)
-    tb_eta = add_textbox(slide, rx + 1.98, 4.95, rw - 2.12, 0.74, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_rich_para(
-        tb_eta.text_frame,
-        [("表 18 误差方差解释力（K=6 聚类）：", 8.6, True, C_BLACK),
-         ("Qwen3-ASR 上 SURE-Tagger 聚类 ", 8.3, False, C_TEXT),
-         ("η² = 0.348", 8.6, True, C_RED),
-         ("（Whisper 达 ", 8.3, False, C_TEXT),
-         ("0.366", 8.5, True, C_RED),
-         ("），而同法基于 Caption 的聚类仅 ", 8.3, False, C_TEXT),
-         ("0.022", 8.5, True, C_SUB),
-         ("，几乎等同随机分组（0.005）。", 8.3, False, C_TEXT)],
-        first=True, line_spacing=1.24, space_after=0
-    )
+    add_textbox(slide, rx + 2.00, 4.52, rw - 2.18, 0.24, text="定位“为什么会识别错”的解释力暴涨",
+                font_size=9.1, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
+    add_textbox(slide, rx + 2.00, 4.80, rw - 2.18, 0.48,
+                text="在 Qwen3-ASR-1.7B 上，SURE-Tagger 聚类解释力达到 0.348（Whisper 更高达 0.366），而自由描述聚类只有 0.022——差距 15.8 倍。",
+                font_size=7.6, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
 
-    # Bottom concise takeaway row (cluster insights)
-    add_rect(slide, rx, 5.84, rw, 0.62, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-    tbt = add_textbox(slide, rx + 0.14, 5.88, rw - 0.26, 0.54, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_rich_para(
-        tbt.text_frame,
-        [("选型洞察：", 8.5, True, C_NAVY),
-         ("模型在“易”簇均分接近，但在“难”簇剧烈分化——SenseVoiceSmall 在极短稀疏 C04 仅 18.18%，FunASR-Flash 在短噪含音乐 C05 仅 13.57%，而 Whisper 在 C04/C05 因幻觉重复插入飙至 104.55% / 130.43%。", 8.0, False, C_TEXT)],
-        first=True, line_spacing=1.20, space_after=0
-    )
-
-    set_notes(slide, (
-        "【实证二：跨数据集组合式 ASR 诊断】左边两张论文原图非常有冲击力：图 5 证明 10 个不同数据集的录音在声学属性空间里高度重叠；图 6 则展示组合条件叠加后，Qwen3-ASR 的错误率如何从单条件“短音频 47.6%”飙升至双条件“短音频 + 高非语音 83.8%”。\n"
-        "右侧是我们把表 2 做成了原生可编辑热力矩阵：注意 C00–C05 这 6 个簇完全只用 23 个音频侧属性聚类，不包含任何数据集名、语种和文本。结果不同模型的隐蔽短板立刻无所遁形——Whisper 在 C05 甚至超插到 130.43%，Parakeet 在 C04/C05 全部 100%，而 Qwen3-ASR 虽然 C03 长纯净仅 5.12%，在 C04 同样跌到 86.36%。\n"
-        "最硬的指标是误差方差解释力 η²：SURE-Tagger 聚类达到 0.348（Whisper 0.366），是 Caption 聚类 0.022 的 15.8 倍。"
-    ))
+    add_rect(slide, rx, 5.54, rw, 0.84, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+    add_textbox(slide, rx + 0.16, 5.62, rw - 0.32, 0.68,
+                text="震撼发现：500 条英文录音里，Qwen3-ASR-1.7B 遇到“短于 3 秒”错误率就飙到 47.6%；如果再叠加“空白杂音占 25% 以上”，直接崩到 83.8%。而且这 6 类声音完全没看数据集名字或参考答案就能自动聚出来！",
+                font_size=7.7, color=C_TEXT, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.24, margin=(0, 0, 0, 0))
 
 
-def build_slide_10_data_selection(prs: Presentation) -> None:
+def build_slide_10_exp3_select(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="实证三：1 小时预算定向选数让 Qwen3-ASR 误差相对降 14.3%，随机与 Caption 选数反致退化",
-        subtitle="诊断驱动靶向微调：在完全隔离的 10,000 条候选池中按簇误差平方加权无放回采样 B = 3,600 s，全参微调 1 epoch",
+        title="实证三 · 1 小时挑数：精准挑数降错 14.3%，乱挑反而变差",
+        tldr="只给 1 小时微调预算时，按体检单找出短板再补课能让 Qwen3-ASR-1.7B 稳步降错；随机或自由描述挑数都越练越差。",
         page_num=10,
         chapter_idx=2,
-        viewpoint_label="核心判断：",
-        viewpoint_text="强基座进入低预算精细化调优阶段后，“选对 1 小时”远胜盲目扩大数据量；基于结构化误差画像的定向采样已成为防退化、降成本的关键杠杆。",
+        takeaway="大模型基座越强，乱喂数据越容易学歪——精准挑对 1 小时数据，远胜盲目多训海量音频。",
     )
 
-    # Left 56%: High-DPI dual-panel matplotlib chart
-    lx, lw = MARGIN_X, 6.95
+    lx, lw = MARGIN_X, 7.25
     add_image_fit(
         slide, FIG_DIR / "chart_finetune_1h.png",
-        x=lx, y=1.22, w=lw, h=4.48, pad=0.04,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="数据来源：arXiv:2610.32198v2 表 3(a)（Qwen3-ASR-1.7B, 基线 5.50%）与 Appendix G 表 27（Whisper-small, 基线 36.84%）。"
+        lx, 1.24, lw, 4.98,
+        pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="图：左图强底座 Qwen3-ASR-1.7B 基础错率 5.50%，只有 SURE-Tagger 挑出的 1 小时稳降到 4.71%；右图在弱底座 Whisper-small 上同样验证有效。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Bottom mini seed comparison card under chart
-    add_rect(slide, lx, 5.76, lw, 0.70, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-    tbm = add_textbox(slide, lx + 0.16, 5.81, lw - 0.30, 0.60, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_rich_para(
-        tbm.text_frame,
-        [("实验严谨性核验：", 8.8, True, C_NAVY),
-         ("候选池 10,000 条与 1,000 条评测集完全不相交；Pool 策略全程零接触评测集及其错误；所有选数方案均重复 3 个随机种子并共享相同训练配方（Qwen3-ASR：2×RTX 4090, lr=2e-5, global bs=256, 1 epoch）。", 8.2, False, C_TEXT)],
-        first=True, line_spacing=1.22, space_after=0
-    )
-
-    # Right 41%: Algorithm Box (Table 3b) + 3 numbered insights
-    rx, rw = lx + lw + 0.28, CONTENT_W - lw - 0.28  # 5.143 in
-
-    # Algorithm Box
-    add_rect(slide, rx, 1.22, rw, 1.98, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
-    add_rect(slide, rx, 1.22, rw, 0.30, fill=C_NAVY, border=None)
-    add_textbox(slide, rx + 0.14, 1.22, rw - 0.28, 0.30,
-                text="表 3(b)｜预算约束下的靶向加权采样算法（WRSB）",
+    rx = lx + lw + 0.22
+    rw = CONTENT_W - lw - 0.22
+    add_rect(slide, rx, 1.24, rw, 1.98, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
+    add_rect(slide, rx, 1.24, rw, 0.34, fill=C_NAVY, border=None)
+    add_textbox(slide, rx + 0.16, 1.24, rw - 0.32, 0.34, text="定向挑数只要 4 步（完全不偷看考题）",
                 font_size=8.8, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    algo_text = (
-        "输入：候选池 P (10,000条), 表征 R, 策略 s ∈ {Eval, Pool}, 预算 B = 3600s\n"
-        "1. if s == Eval:  复用评测集簇中心与误差  (M, r) ← (M_E, r_E)\n"
-        "2. else (Pool):   独立聚类并由原模型估算  (M, r) ← ClusterScore(P, R)\n"
-        "3. for 每个候选音频 x_i ∈ P:\n"
-        "4.     g_i ← argmin_g d_tag( R(x_i), m_g )   // 最近声学条件簇\n"
-        "5.     w_i ← ( r_{g_i} + 10⁻³ )²            // 簇误差平方加权\n"
-        "6. S ← WRSB_B( P, {w_i} )                   // 无放回加权采样 1 小时"
-    )
-    add_textbox(slide, rx + 0.13, 1.56, rw - 0.24, 1.58,
-                text=algo_text, font_size=7.7, color=C_BLACK, font_name=FONT_MONO,
-                line_spacing=1.28, margin=(0, 0, 0, 0))
-
-    # 3 numbered key takeaways
-    takeaways = [
-        ("1", "Pool 无泄漏反超 Eval（−14.3% vs −9.7%）",
-         "Qwen3-ASR 上 Pool/SURE 不仅不偷看评测集，误差还低至 4.71% ± 0.08%（标准差仅 0.08%），波动远小于 Captioner（±1.02%），证明候选池原生分布与目标模型自诊断高度匹配。", C_RED),
-        ("2", "强基座小预算严防“越训越差”",
-         "盲采 Random (+12.3%)、Pool/Captioner (+12.4%)、Eval/Captioner (+24.4%) 全部大幅退化；当表征错判难例簇时，平方加权反而会放大噪声样本占比，造成负向迁移。", C_NAVY),
-        ("3", "跨模型泛化验证（Whisper-small）",
-         "弱基座上 Eval/SURE 相对降 14.1%（36.84%→31.65%），是唯一 3 种子全部胜过基线的方法；同时 Pool/SURE 仅降 2.6%，揭示弱基座池内自评存在误差失真边界（见下页）。", C_RED),
+    steps = [
+        "① 从 10 个来源准备 10,000 条隔离候选录音池",
+        "② 按体检表把录音分成 6 类声音环境簇",
+        "③ 算出每类环境当前错得多惨（越惨权重越高）",
+        "④ 凑满正好 1 小时（3,600 秒）做全参微调 1 轮",
     ]
-    ty = 3.34
-    th = 0.98
-    tgap = 0.10
-    for num, head, desc, col in takeaways:
-        add_rect(slide, rx, ty, rw, th, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-        add_red_badge(slide, rx + 0.12, ty + 0.11, num, size=0.22, font_size=8.2)
-        add_textbox(slide, rx + 0.40, ty + 0.08, rw - 0.52, 0.26,
-                    text=head, font_size=9.2, bold=True, color=C_RED_DARK if col == C_RED else C_NAVY,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_textbox(slide, rx + 0.14, ty + 0.36, rw - 0.26, 0.56,
-                    text=desc, font_size=8.0, color=C_TEXT, line_spacing=1.20, margin=(0, 0, 0, 0))
-        ty += th + tgap
+    tb = add_textbox(slide, rx + 0.16, 1.68, rw - 0.32, 1.44, margin=(0, 0, 0, 0))
+    for j, st in enumerate(steps):
+        add_rich_para(tb.text_frame, [(st, 8.0, j == 2, C_RED_DARK if j == 2 else C_TEXT)],
+                      first=(j == 0), line_spacing=1.28, space_after=7)
 
-    set_notes(slide, (
-        "【实证三：1 小时定向选数微调】这是整篇论文最惊艳的一张结果图。\n"
-        "在完全隔离的 10,000 条候选池里，只给 1 小时（3,600 秒）微调预算，全参微调 Qwen3-ASR-1.7B：\n"
-        "- 不微调基线是 5.50%；\n"
-        "- 随机采 1 小时，升到 6.17%（+12.3%）；\n"
-        "- 用 Captioner 聚类采，甚至飙到 6.83%（+24.4%）；\n"
-        "- 而 Pool/SURE 无泄漏定向采样，精准砸到 4.71% ± 0.08%，相对下降 14.3%，且三个种子极度稳定！\n"
-        "右侧表 3(b) 的采样公式非常简洁实用：核心就是 `w_i = (r_{g_i} + 10^-3)^2`，平方加权让高错误率簇拿到显著更高的采样概率。右下方也诚实地交代了 Whisper-small 的跨模型结果：Eval/SURE 同样降 14.1%，但 Pool/SURE 只降 2.6%，为我们下一页做批判性审视埋下伏笔。"
-    ))
+    cards = [
+        ("零考题泄漏也赢最猛", C_RED,
+         "只看候选池自己估短板（完全不碰评测集），Qwen3-ASR-1.7B 错率就从 5.50% 降到 4.71%（相对少错 14.3%），而且 3 次随机重复全赢，波动极小（±0.08）。"),
+        ("强模型乱喂数据会退化", C_NAVY,
+         "同样 1 小时，随机抓取变成 6.17%（变差 12.3%），按自由描述挑数更是飙到 6.83%（变差 24.4%），说明强模型最怕低质或不匹配数据干扰。"),
+        ("换弱模型也能大幅提分", C_NAVY,
+         "在较弱的 Whisper-small（基础错率 36.84%）上，按诊断集定向挑数降到 31.65%（少错 14.1%），是唯一 3 次实验全胜基线的方案。"),
+    ]
+    cy = 3.36
+    for t, col, d in cards:
+        add_rect(slide, rx, cy, rw, 0.90, fill=C_RED_PALE if col == C_RED else C_BG_LIGHT,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.75)
+        add_rect(slide, rx, cy, 0.055, 0.90, fill=col, border=None)
+        add_textbox(slide, rx + 0.14, cy + 0.08, rw - 0.24, 0.22, text=t, font_size=8.6, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 0.14, cy + 0.33, rw - 0.24, 0.50, text=d, font_size=7.3, color=C_TEXT, line_spacing=1.20, margin=(0, 0, 0, 0))
+        cy += 1.00
 
 
 def build_slide_11_critique(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="深度审视：确证非“拒答套利”的同时，规模化落地需直面算力成本、池自评失真与长尾边界",
-        subtitle="批判性验证与风险评估：核验评分公平性（排除 null 半信用分套利）并识别迁入生产环境的三大工程约束",
+        title="深度防坑：绝不是靠“交白卷”刷分，落地还要跨过三道坎",
+        tldr="把所有“不确定”强行扣成 0 分，SURE-Tagger 仍稳稳拿 74.91%；但真正大规模落地还得解决成本与自评误差。",
         page_num=11,
         chapter_idx=2,
-        viewpoint_label="工程启示：",
-        viewpoint_text="SURE-Tagger 的分数经得起“null 计 0 分”的压力测试；但在千万小时级工业语料上落地，必须先解决融合 LLM 蒸馏降本与弱基座误差校准两大瓶颈。",
+        takeaway="排除刷分水分后方法依然过硬；工业界要做的，是把大模型裁决变便宜，并留一小批黄金诊断集兜底。",
     )
 
-    # Left 49%: High-DPI null ablation chart
-    lx, lw = MARGIN_X, 6.20
+    lx, lw = MARGIN_X, 6.72
     add_image_fit(
         slide, FIG_DIR / "chart_null_ablation.png",
-        x=lx, y=1.22, w=lw, h=4.48, pad=0.04,
-        frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="出处：arXiv:2610.32198v2 Appendix D 表 12–13；在 null-as-zero 严苛口径下，SURE-Tagger 仅微降 1.37 pt。"
+        lx, 1.24, lw, 4.98,
+        pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="图：左图 SURE-Tagger 填“不确定”的比例仅 5.6%（自由描述高达 78.3%）；右图换成最严“不确定计 0 分”后，自由描述暴跌 38.4 分，SURE-Tagger 稳如泰山。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    add_rect(slide, lx, 5.76, lw, 0.70, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.75)
-    add_rect(slide, lx, 5.76, 0.055, 0.70, fill=C_RED, border=None)
-    tbn = add_textbox(slide, lx + 0.16, 5.80, lw - 0.28, 0.62, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_rich_para(
-        tbn.text_frame,
-        [("关键证伪结论：", 8.8, True, C_RED),
-         ("Captioner 的 51.23% 严重依赖 null=1 的半信用分保护（78.3% 轴弃答），一旦将 null 计 0 分即崩塌至 12.83%；SURE-Tagger 仅 5.6% 拒答（L5 为 0.0%），在全部三种口径下均稳居第一（76.28% / 76.97% / 74.91%）。", 8.1, False, C_BLACK)],
-        first=True, line_spacing=1.20, space_after=0
-    )
-
-    # Right 48%: 3 Risk -> Root Cause -> Mitigation Cards
-    rx, rw = lx + lw + 0.28, CONTENT_W - lw - 0.28  # 5.893 in
-    add_textbox(slide, rx, 1.18, rw, 0.26,
-                text="工业化落地三大边界与破局方案（Risk → Mitigation）",
-                font_size=10.0, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    rx = lx + lw + 0.24
+    rw = CONTENT_W - lw - 0.24
+    add_textbox(slide, rx, 1.24, rw, 0.24, text="大规模落地必须直面的 3 个现实门槛与解法",
+                font_size=9.0, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
 
     risks = [
-        (
-            "边界一｜百万级标注吞吐与 LLM 调用成本", "高优先级", C_RED,
-            "逐条音频调用 DeepSeek-V4-Pro 进行证据融合虽仅 1 次，但在十万/百万小时语料规模下仍面临 API 延迟与 Token 成本墙；论文亦将其列为未来重点。",
-            "先以声学特征/轻量专家做粗筛与分桶，仅对难例及边界样本触发大模型融合；将融合裁决蒸馏为 7B/8B 本地开源模型，吞吐提升 10×+。"
-        ),
-        (
-            "边界二｜弱基座池内自评失真与 L4 维度缺口", "中-高优先级", C_NAVY,
-            "Whisper-small 上 Pool/SURE 仅降 2.6%（远低于 Eval 的 14.1%），表明弱模型自身在候选池估计的簇误差含噪；且 L4 副语言（情绪/口音）尚无评测轴。",
-            "保留小型高质量“黄金诊断集”做簇误差先验校准，防止弱基座自评误导；迭代 Schema v2 补齐情绪、口音、方言强度等 L4 关键业务轴。"
-        ),
-        (
-            "边界三｜上游专家级联误差与长尾小语种", "中优先级", C_NAVY,
-            "现有路由依赖 FireRedLID、MOSS-Diarize 与 DiariZen；在极端强混响、多方言混合或冷门小语种下，前端证据失真可能连带诱发高比例 null 拒答。",
-            "建立置信度门控与多专家投票机制，将高频 null 或跨专家强冲突样本自动推入主动学习与人工复核队列，持续回流微调专家感知器。"
-        ),
+        ("门槛 1 · 闭源大模型汇总太贵", C_RED,
+         "问题：如果给百万小时海量录音逐条调用 DeepSeek-V4-Pro 汇总填表，账单和吞吐压力都会很大。",
+         "破局：先用声学规则粗筛分桶，再把汇总裁决经验教给一个 70～80 亿参数的本地轻量小模型去批量干活。"),
+        ("门槛 2 · 弱模型自评候选池带噪", C_NAVY,
+         "问题：Whisper-small 这种较弱模型靠自己估计候选池短板时，只降错 2.6%（远不如有干净诊断集指导时的 14.1%）。",
+         "破局：保留一小份几百到上千条的高质量“黄金小诊断集”专门摸底，避免弱模型自己把自己带偏。"),
+        ("门槛 3 · 副语言空白与小语种误差", C_NAVY,
+         "问题：情感、口音、韵律等第四维目前还没纳入评分；遇到冷门语种或极重方言，前端小工具仍可能判错。",
+         "破局：给小工具加上把握度门槛，把高不确定的“疑难录音”单独挑出来送给人工或更强模型复核。"),
     ]
-    ry = 1.50
-    rh = 1.56
-    rgap = 0.17
-    for rtitle, prio, col, rprob, rfix in risks:
-        add_rect(slide, rx, ry, rw, rh, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.75)
-        add_rect(slide, rx, ry, 0.065, rh, fill=col, border=None)
-        add_textbox(slide, rx + 0.17, ry + 0.11, rw - 1.35, 0.28,
-                    text=rtitle, font_size=9.7, bold=True, color=C_BLACK,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        # Priority tag
-        pp = add_rect(slide, rx + rw - 1.12, ry + 0.12, 0.96, 0.24,
-                      fill=C_RED_PALE if col == C_RED else C_NAVY_PALE,
-                      border=C_RED_MID if col == C_RED else C_NAVY_BORDER, border_pt=0.6)
-        ptf = pp.text_frame
-        ptf.vertical_anchor = MSO_ANCHOR.MIDDLE
-        ptf.margin_left = ptf.margin_right = ptf.margin_top = ptf.margin_bottom = Inches(0)
-        p = ptf.paragraphs[0]
-        p.alignment = PP_ALIGN.CENTER
-        r = p.add_run()
-        r.text = prio
-        r.font.size = Pt(7.6)
-        r.font.bold = True
-        r.font.color.rgb = col
-        set_east_asian_font(r)
-
-        tb = add_textbox(slide, rx + 0.17, ry + 0.44, rw - 0.30, 1.04, margin=(0, 0, 0, 0))
-        add_rich_para(
-            tb.text_frame,
-            [("风险成因：", 8.4, True, C_SUB), (rprob, 8.2, False, C_TEXT)],
-            first=True, line_spacing=1.20, space_after=5.0
-        )
-        add_rich_para(
-            tb.text_frame,
-            [("破局建议：", 8.4, True, col), (rfix, 8.2, False, C_BLACK)],
-            line_spacing=1.20, space_after=0
-        )
-        ry += rh + rgap
-
-    set_notes(slide, (
-        "【深度审视与批判】做技术洞察不能只报喜不报忧。\n"
-        "左侧先回应一个非常尖锐的质疑：Tag-Bench 里 null 给 1 分，SURE-Tagger 的高分是不是靠“不会就弃答”刷出来的？表 12 和表 13 直接否定了这一点——真正在靠弃答混半信用分的是 Captioner（78.3% 弃答，改成 null=0 直接掉到 12.83%）；SURE-Tagger 拒答率只有 5.6%，改成 null=0 依然有 74.91%，货真价实。\n"
-        "右侧列出我们从论文附录和工程实战角度提炼的三大落地边界：第一是百万小时级别的融合 LLM 算力/Token 成本，建议粗筛+蒸馏；第二是 Whisper 上暴露出的弱基座自评失真和 L4 副语言缺口；第三是极端方言/小语种下前端专家的级联误差。"
-    ))
+    ry = 1.56
+    for t, col, prob, fix in risks:
+        add_rect(slide, rx, ry, rw, 1.48, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx, ry, 0.06, 1.48, fill=col, border=None)
+        add_textbox(slide, rx + 0.16, ry + 0.12, rw - 0.30, 0.24, text=t, font_size=9.2, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 0.16, ry + 0.42, rw - 0.30, 0.46, text=prob, font_size=7.6, color=C_TEXT, line_spacing=1.20, margin=(0, 0, 0, 0))
+        add_rect(slide, rx + 0.16, ry + 0.92, rw - 0.32, 0.44, fill=C_GREEN_BG, border=C_GREEN_TXT, border_pt=0.55)
+        add_textbox(slide, rx + 0.24, ry + 0.95, rw - 0.46, 0.38, text=fix, font_size=7.3, color=C_GREEN_TXT,
+                    valign=MSO_ANCHOR.MIDDLE, line_spacing=1.18, margin=(0, 0, 0, 0))
+        ry += 1.60
 
 
 def build_slide_12_roadmap(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="落地策略：借鉴 SURE-Tagger 范式构建“诊断—选数—合成—迭代”语音大模型工程飞轮",
-        subtitle="企业级执行路线图：从产业实证出发，分三阶段完成白盒诊断基座、靶向数据飞轮与全模态合成补盲",
+        title="落地路线：借鉴这套思路搭起“体检—挑数—补练”数据飞轮",
+        tldr="思必驰已把 SURE-Tagger 用在自研模型 aispeech-ASR-1206 上；我们也可以分三阶段低成本引入。",
         page_num=12,
         chapter_idx=2,
-        viewpoint_label="战略总结：",
-        viewpoint_text="把离线语音标注升级为“显式三态、可组合查询、可驱动选数”的数据资产底座，是语音大模型在后训练时代持续降本增效的胜负手。",
-        footer_source="参考：SURE-Tagger (arXiv:2610.32198v2) & 思必驰实战模型 AISpeech/aispeech-ASR-pro-1212-hf（Hugging Face 公开模型卡，2026年10月）",
+        takeaway="把离线标注升级成可检索、可审计的标准化“体检单”，是语音大模型持续降本增效的胜负手。",
     )
 
-    # Top Industry Validation Strip
-    add_rect(slide, MARGIN_X, 1.16, CONTENT_W, 0.56, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
-    add_rect(slide, MARGIN_X, 1.16, 0.065, 0.56, fill=C_NAVY, border=None)
-    tbi = add_textbox(slide, MARGIN_X + 0.18, 1.18, CONTENT_W - 0.34, 0.52, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_rich_para(
-        tbi.text_frame,
-        [("产业实战已验证  ", 9.4, True, C_RED),
-         ("AISpeech / SJTU X-LANCE 公开系统 ", 8.8, True, C_BLACK),
-         ("aispeech-ASR-pro-1212-hf", 8.6, True, C_NAVY),
-         ("：主干 ", 8.8, False, C_TEXT),
-         ("aispeech-ASR-1206-hf", 8.6, True, C_NAVY),
-         (" 采用 SURE-Tagger 筛选英文语料进行全参 SFT + GSPO 强化学习（READ 奖励），单模型 Public-7 WER 达 ", 8.8, False, C_TEXT),
-         ("4.74%", 10.2, True, C_RED),
-         ("。", 8.8, False, C_TEXT)],
-        first=True, line_spacing=1.12, space_after=0
-    )
+    # Industrial validation strip
+    add_rect(slide, MARGIN_X, 1.24, CONTENT_W, 0.56, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
+    add_rect(slide, MARGIN_X, 1.24, 0.07, 0.56, fill=C_RED, border=None)
+    tb = add_textbox(slide, MARGIN_X + 0.18, 1.24, CONTENT_W - 0.32, 0.56, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_rich_para(tb.text_frame, [
+        ("产业真实案例｜", 9.0, True, C_RED_DARK),
+        ("思必驰与上海交通大学联合推出的 ", 8.5, False, C_BLACK),
+        ("aispeech-ASR-1206（基于 Qwen3-ASR）", 8.5, True, C_NAVY),
+        ("，正是靠 SURE-Tagger 精准挑选英语训练数据，最终助推其旗舰系统拿下国际公开英语排行榜开源第一（平均词错率 4.70%）。", 8.5, False, C_BLACK),
+    ], first=True, line_spacing=1.18, space_after=0)
 
-    # Main area: Left clean flywheel graphic (text-free) + Right 3-phase roadmap with Governance Gates
-    fx, fy, fw, fh = MARGIN_X, 1.92, 2.55, 4.44
-    add_rect(slide, fx, fy, fw, fh, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.8)
-    add_rect(slide, fx, fy, fw, 0.05, fill=C_NAVY, border=None)
-    add_textbox(slide, fx + 0.12, fy + 0.14, fw - 0.24, 0.28,
-                text="语音数据闭环飞轮", font_size=10.5, bold=True, color=C_BLACK,
-                align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 7.35
+    phases = [
+        ("第一阶段 · 0 到 1 个月", "先把“录音体检表”建起来", C_RED, [
+            "做什么：针对自家业务语种（中文/方言/混语），定好五维体检表并接通现成轻量小工具。",
+            "怎么验收：建好 1,000 条黄金小诊断集，定位出自家模型最容易错的前 3 类声音环境。",
+        ]),
+        ("第二阶段 · 1 到 3 个月", "跑通“精准挑数补短板”", C_NAVY, [
+            "做什么：按体检结果去候选数据池定向抓 1%–5% 的短板录音，加上反向听音洗脏标注。",
+            "怎么验收：同样小预算微调，让最难场景词错率相对下降至少 10%，且不伤害干净场景。",
+        ]),
+        ("第三阶段 · 3 到 6 个月", "蒸馏降本 + 自动数据飞轮", C_NAVY, [
+            "做什么：把汇总填表能力蒸馏到本地轻量模型，把情感、口音和方言维度逐步补齐。",
+            "怎么验收：实现“线上难例回流 → 自动体检 → 定向合成与挑数 → 小模型定期升级”闭环。",
+        ]),
+    ]
+    py = 1.98
+    for tag, ptitle, col, bullets in phases:
+        add_rect(slide, lx, py, lw, 1.38, fill=C_RED_PALE if col == C_RED else C_BG_LIGHT,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, lx, py, 0.06, 1.38, fill=col, border=None)
+        add_pill(slide, lx + 0.18, py + 0.14, 1.62, 0.24, tag, fg=C_WHITE, bg=col, border=col, font_size=7.0)
+        add_textbox(slide, lx + 1.92, py + 0.12, lw - 2.10, 0.28, text=ptitle, font_size=10.2, bold=True, color=C_BLACK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+        tb = add_textbox(slide, lx + 0.18, py + 0.48, lw - 0.36, 0.82, margin=(0, 0, 0, 0))
+        for j, b in enumerate(bullets):
+            lead, rest = b.split("：", 1)
+            add_rich_para(tb.text_frame, [(f"▸ {lead}：", 8.2, True, col), (rest, 8.1, False, C_TEXT)],
+                          first=(j == 0), line_spacing=1.24, space_after=5)
+        py += 1.50
+
+    rx = lx + lw + 0.24
+    rw = CONTENT_W - lw - 0.24
     add_image_fit(
         slide, FIG_DIR / "gen_flywheel_visual.png",
-        x=fx + 0.10, y=fy + 0.44, w=fw - 0.20, h=2.36, pad=0.04,
-        frame_border=None, frame_fill=C_WHITE
+        rx, 1.98, rw, 4.38,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="示意图：从“体检找短板”到“定向挑数补练”的持续升级飞轮。",
+        caption_h=0.28, caption_size=7.1,
     )
-    # 4 crisp native flywheel step captions below emblem
-    fl_steps = [
-        ("① 标注建档", "5 层 Schema + 显式 null", C_NAVY),
-        ("② 切片诊断", "跨库聚类 + 合取查询", C_RED),
-        ("③ 靶向选数", "簇误差平方加权采样", C_NAVY),
-        ("④ 微调回流", "更新权重 + 合成补盲", C_RED),
-    ]
-    sy = fy + 2.90
-    for st, sd, col in fl_steps:
-        add_rect(slide, fx + 0.16, sy, fw - 0.32, 0.32, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.6)
-        add_rect(slide, fx + 0.16, sy, 0.045, 0.32, fill=col, border=None)
-        tbfl = add_textbox(slide, fx + 0.26, sy, fw - 0.44, 0.32, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_rich_para(
-            tbfl.text_frame,
-            [(f"{st}  ", 8.3, True, col), (sd, 7.8, False, C_SUB)],
-            first=True, line_spacing=1.0, space_after=0
-        )
-        sy += 0.36
-
-    # Right 3-phase roadmap columns + Gate diamonds
-    rx0, rw_total = fx + fw + 0.24, CONTENT_W - fw - 0.24  # 9.583 in
-    pw, pgap = (rw_total - 0.44) / 3, 0.22  # ~3.048 in each
-    phases = [
-        (
-            "短期 · 0–1 个月", "阶段一：白盒诊断基座", C_NAVY, "Gate 1",
-            "建立内部“可解释诊断仪表盘”",
-            "• 引入 Schema 精简版（L1/L2/L3/L5）\n• 接入 LID/Diarize/AED 轻量专家流水线\n• 对内部黄金评测集完成全量建档与聚类",
-            "• 新增语种冲突校验规则（>90%阈值）\n• 构建按场景条件的 WER/CER 热力看板",
-            "• 关键 15+ 轴覆盖率 ≥ 90%\n• 聚类误差解释力 η² ≥ 0.25\n• 准确识别 Top-3 崩溃条件簇"
-        ),
-        (
-            "中期 · 1–3 个月", "阶段二：靶向数据飞轮", C_RED, "Gate 2",
-            "打通“诊断 → 选数 → 微调”闭环",
-            "• 蒸馏 7B/8B 本地融合模型替代昂贵 API\n• 对百万级无标注/弱标注池分级打标\n• 落地 WRSB 误差平方加权采样器",
-            "• 与现有 SFT / RL 训练管道解耦对接\n• 接入黄金诊断集误差先验防自评失真",
-            "• 单条打标成本降 ≥ 80%\n• 同等 1h–10h 预算相对随机降错 ≥ 10%\n• 3 种子方差显著收敛（<1%）"
-        ),
-        (
-            "长期 · 3–6 个月", "阶段三：合成补盲与全模态扩展", C_NAVY, "Gate 3",
-            "稀缺场景可控生成与多任务复用",
-            "• 扩展 Schema v2 补齐 L4 情感/口音/方言\n• 引入智能体可控合成管线补齐极短/高重叠长尾\n• 统一服务 ASR、SER、说话人、Audio-LLM",
-            "• 构建“真实实测+合成日志”双源校准库\n• 建立高频 null 样本主动学习回流机制",
-            "• 极端长尾簇（C04/C05类）WER 降 ≥ 25%\n• 线上 Badcase 复现与修复周期缩短 50%\n• 一套标签支撑 ≥ 3 类下游任务"
-        ),
-    ]
-
-    for i, (ptime, ptitle, col, gate, pgoal, core_act, eng_chg, kpi) in enumerate(phases):
-        px = rx0 + i * (pw + pgap)
-        add_rect(slide, px, fy, pw, fh, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.8)
-        # Header band
-        add_rect(slide, px, fy, pw, 0.56, fill=col, border=None)
-        add_textbox(slide, px + 0.14, fy + 0.05, pw - 0.28, 0.20,
-                    text=ptime, font_size=8.0, bold=False, color=C_WHITE, margin=(0, 0, 0, 0))
-        add_textbox(slide, px + 0.14, fy + 0.24, pw - 0.28, 0.28,
-                    text=ptitle, font_size=10.3, bold=True, color=C_WHITE,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-        # Goal ribbon
-        add_rect(slide, px + 0.10, fy + 0.66, pw - 0.20, 0.30,
-                 fill=C_RED_PALE if col == C_RED else C_NAVY_PALE, border=None)
-        add_textbox(slide, px + 0.16, fy + 0.66, pw - 0.32, 0.30,
-                    text=pgoal, font_size=8.2, bold=True, color=col,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-        # 3 structured rows
-        sec_defs = [
-            ("核心抓手", core_act, 1.05, 1.32),
-            ("工程改造点", eng_chg, 2.42, 0.78),
-            ("量化验收口径（" + gate + "）", kpi, 3.25, 1.02),
-        ]
-        for stitle, sbody, sy_off, sh_val in sec_defs:
-            add_textbox(slide, px + 0.13, fy + sy_off, pw - 0.26, 0.22,
-                        text=stitle, font_size=8.3, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-            add_rect(slide, px + 0.13, fy + sy_off + 0.21, pw - 0.26, 0.01, fill=C_BORDER, border=None)
-            add_textbox(slide, px + 0.13, fy + sy_off + 0.25, pw - 0.26, sh_val - 0.24,
-                        text=sbody, font_size=7.9, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
-
-        # Governance Gate Diamond between columns
-        if i < 2:
-            gx = px + pw + (pgap - 0.22) / 2
-            gy = fy + 0.18
-            add_diamond(slide, gx, gy, 0.22, 0.22, color=C_RED)
-            add_textbox(slide, gx - 0.14, gy + 0.24, 0.50, 0.20,
-                        text=f"G{i+1}", font_size=7.2, bold=True, color=C_RED,
-                        align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-
-    set_notes(slide, (
-        "【落地策略与总结】最后一页把论文研究转化为可执行、可验收的企业级路线图。\n"
-        "最上方是我们核实到的产业落地证据：思必驰和交大 X-LANCE 已经把 SURE-Tagger 用在了公开最强系统 `aispeech-ASR-pro-1212-hf` 的主力底座 `aispeech-ASR-1206-hf` 上，做 SFT + GSPO 强化学习，单模型 Public-7 WER 做到 4.74%。\n"
-        "右侧按 0–1 月、1–3 月、3–6 月拆出三个阶段，并在阶段之间设置治理门禁（G1/G2）：\n"
-        "- 短期先做轻量白盒诊断基座，看清现有模型的 Top-3 崩溃条件；\n"
-        "- 中期核心攻克蒸馏降本与加权采样闭环，验证同等小预算下稳定降错 ≥10%；\n"
-        "- 长期扩展 L4 副语言轴并接入智能体可控合成补盲，让一套结构化标签底座同时赋能 ASR、情感识别和全模态音频大模型。\n"
-        "感谢聆听，欢迎讨论！"
-    ))
 
 
 def main() -> None:
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
-
-    build_slide_01_cover(prs)
-    build_slide_02_agenda(prs)
-    build_slide_03_challenges(prs)
-    build_slide_04_landscape(prs)
-    build_slide_05_schema(prs)
-    build_slide_06_pipeline(prs)
-    build_slide_07_tagbench(prs)
-    build_slide_08_annotation_results(prs)
-    build_slide_09_compositional_eval(prs)
-    build_slide_10_data_selection(prs)
-    build_slide_11_critique(prs)
-    build_slide_12_roadmap(prs)
-
-    OUT_PPTX.parent.mkdir(parents=True, exist_ok=True)
+    builders = [
+        build_slide_01_cover,
+        build_slide_02_overview,
+        build_slide_03_motivation,
+        build_slide_04_comparison,
+        build_slide_05_schema,
+        build_slide_06_pipeline,
+        build_slide_07_benchmark,
+        build_slide_08_exp1_bench,
+        build_slide_09_exp2_diag,
+        build_slide_10_exp3_select,
+        build_slide_11_critique,
+        build_slide_12_roadmap,
+    ]
+    for fn in builders:
+        fn(prs)
     prs.save(str(OUT_PPTX))
-    print(f"Saved PPTX: {OUT_PPTX} ({OUT_PPTX.stat().st_size:,} bytes, {len(prs.slides)} slides)")
+    print(f"[OK] Built {OUT_PPTX} ({len(prs.slides)} slides, {OUT_PPTX.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":

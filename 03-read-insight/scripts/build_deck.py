@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Build a 12-slide native editable Huawei-style PPTX for READ (arXiv:2606.04680v2, NO speaker notes)."""
+"""Build a 12-slide plain-Chinese Huawei-style PPTX for READ Paper Insight.
+
+Principles:
+  - Plain, approachable Chinese explanations (no cryptic abbreviations/jargon)
+  - Keep proper nouns (model/paper/dataset names) in natural English
+  - Top navy '一眼看懂｜' banner + bottom red '本页总结｜' bar on EVERY content slide
+  - Cover slide includes '这篇论文讲什么（一眼看懂）' summary box
+  - Strictly ZERO speaker notes (notes_chars == 0)
+"""
 
 from __future__ import annotations
 
@@ -15,16 +23,10 @@ from pptx.oxml.ns import qn
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
 
-# ---------------------------------------------------------------------------
-# Paths
-# ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent.parent
 FIG_DIR = BASE_DIR / "research" / "figures"
 OUT_PPTX = BASE_DIR / "READ_论文深度洞察.pptx"
 
-# ---------------------------------------------------------------------------
-# Huawei Editorial Palette (汇报版)
-# ---------------------------------------------------------------------------
 C_WHITE = RGBColor(0xFF, 0xFF, 0xFF)
 C_BLACK = RGBColor(0x11, 0x11, 0x11)
 C_TEXT = RGBColor(0x26, 0x26, 0x26)
@@ -46,26 +48,18 @@ C_NAVY_BORDER = RGBColor(0xC3, 0xD0, 0xDE)
 
 C_GREEN_BG = RGBColor(0xEA, 0xF3, 0xEC)
 C_GREEN_TXT = RGBColor(0x1B, 0x5E, 0x20)
-
 C_AMBER_BG = RGBColor(0xFE, 0xF6, 0xE7)
 C_AMBER_TXT = RGBColor(0x8A, 0x53, 0x00)
-C_AMBER_BORDER = RGBColor(0xF1, 0xD5, 0xA0)
 
 FONT_CN = "Noto Sans CJK SC"
-FONT_MONO = "DejaVu Sans Mono"
-
 SLIDE_W = Inches(13.333)
 SLIDE_H = Inches(7.5)
 MARGIN_X = 0.48
-CONTENT_W = 13.333 - 2 * MARGIN_X  # 12.373 in
+CONTENT_W = 13.333 - 2 * MARGIN_X
 TOTAL_SLIDES = 12
+FOOTER_DEFAULT = "数据来源：READ 论文（Interspeech 2026，上海交通大学 X-LANCE 实验室，arXiv:2606.04680）及思必驰公开技术报告"
 
-FOOTER_DEFAULT = "来源：Li et al., Read What You Hear (READ), Interspeech 2026 (arXiv:2606.04680v2) · 上海交通大学 X-LANCE Lab"
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 def set_east_asian_font(run, font_name: str = FONT_CN) -> None:
     run.font.name = font_name
     rPr = run._r.get_or_add_rPr()
@@ -92,7 +86,7 @@ def remove_shadow(shape) -> None:
         spPr.append(OxmlElement("a:effectLst"))
 
 
-def set_cell_border(cell, color_hex: str = "D9D9D9", width_pt: float = 0.6,
+def set_cell_border(cell, color_hex: str = "D9D9D9", width_pt: float = 0.55,
                     sides: Tuple[str, ...] = ("lnL", "lnR", "lnT", "lnB")) -> None:
     tcPr = cell._tc.get_or_add_tcPr()
     w = str(int(width_pt * 12700))
@@ -116,7 +110,7 @@ def set_cell_border(cell, color_hex: str = "D9D9D9", width_pt: float = 0.6,
         tcPr.append(ln)
 
 
-def set_cell_margins(cell, l: float = 0.055, r: float = 0.055, t: float = 0.03, b: float = 0.03) -> None:
+def set_cell_margins(cell, l: float = 0.055, r: float = 0.055, t: float = 0.025, b: float = 0.025) -> None:
     cell.margin_left = Inches(l)
     cell.margin_right = Inches(r)
     cell.margin_top = Inches(t)
@@ -154,7 +148,7 @@ def add_textbox(slide, x: float, y: float, w: float, h: float,
                 bold: bool = False, color: RGBColor = C_TEXT,
                 align: PP_ALIGN = PP_ALIGN.LEFT,
                 valign: MSO_ANCHOR = MSO_ANCHOR.TOP,
-                line_spacing: float = 1.18,
+                line_spacing: float = 1.20,
                 font_name: str = FONT_CN,
                 margin: Tuple[float, float, float, float] = (0.02, 0.02, 0.01, 0.01)):
     tb = slide.shapes.add_textbox(Inches(x), Inches(y), Inches(w), Inches(h))
@@ -181,7 +175,7 @@ def add_textbox(slide, x: float, y: float, w: float, h: float,
 def add_rich_para(tf, segments: Sequence[Tuple[str, float, bool, RGBColor]],
                   first: bool = False,
                   align: PP_ALIGN = PP_ALIGN.LEFT,
-                  line_spacing: float = 1.2,
+                  line_spacing: float = 1.22,
                   space_before: float = 0.0,
                   space_after: float = 2.0,
                   font_name: str = FONT_CN):
@@ -205,8 +199,8 @@ def add_image_fit(slide, img_path: Path, x: float, y: float, w: float, h: float,
                   frame_border: Optional[RGBColor] = C_BORDER,
                   frame_fill: Optional[RGBColor] = C_WHITE,
                   caption: Optional[str] = None,
-                  caption_h: float = 0.22,
-                  caption_size: float = 7.2):
+                  caption_h: float = 0.26,
+                  caption_size: float = 7.0):
     box_h = h - (caption_h if caption else 0.0)
     if frame_border is not None or frame_fill is not None:
         add_rect(slide, x, y, w, box_h, fill=frame_fill, border=frame_border, border_pt=0.75)
@@ -226,17 +220,17 @@ def add_image_fit(slide, img_path: Path, x: float, y: float, w: float, h: float,
         add_textbox(
             slide, x, y + box_h + 0.02, w, caption_h - 0.02,
             text=caption, font_size=caption_size, color=C_MUTED,
-            align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP, line_spacing=1.06,
+            align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.TOP, line_spacing=1.08,
             margin=(0.01, 0.01, 0.0, 0.0)
         )
     return pic
 
 
 def add_chapter_nav(slide, active_idx: int) -> None:
-    labels = ["洞察分析", "技术解构", "实证与落地"]
-    seg_w, seg_h = 0.96, 0.30
+    labels = ["痛点与思路", "原理怎么用", "效果与落地"]
+    seg_w, seg_h = 0.98, 0.30
     start_x = 13.333 - MARGIN_X - seg_w * 3
-    y = 0.24
+    y = 0.22
     for i, lab in enumerate(labels):
         active = (i == active_idx)
         sh = add_rect(
@@ -259,10 +253,9 @@ def add_chapter_nav(slide, active_idx: int) -> None:
         set_east_asian_font(r)
 
 
-def add_slide_chrome(slide, title: str, subtitle: str, page_num: int,
+def add_slide_chrome(slide, title: str, tldr: str, page_num: int,
+                     takeaway: str,
                      chapter_idx: Optional[int] = None,
-                     viewpoint_label: Optional[str] = None,
-                     viewpoint_text: Optional[str] = None,
                      footer_source: str = FOOTER_DEFAULT) -> None:
     bg = slide.background
     bg.fill.solid()
@@ -270,45 +263,48 @@ def add_slide_chrome(slide, title: str, subtitle: str, page_num: int,
 
     add_rect(slide, 0, 0, 13.333, 0.045, fill=C_RED, border=None)
 
-    title_w = CONTENT_W - (2.98 if chapter_idx is not None else 0.0)
+    title_w = CONTENT_W - (3.08 if chapter_idx is not None else 0.0)
     add_textbox(
-        slide, MARGIN_X, 0.20, title_w, 0.42,
-        text=title, font_size=14.6, bold=True, color=C_BLACK,
+        slide, MARGIN_X, 0.17, title_w, 0.42,
+        text=title, font_size=14.1, bold=True, color=C_BLACK,
         align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, line_spacing=1.05,
         margin=(0.0, 0.02, 0.0, 0.0)
     )
     if chapter_idx is not None:
         add_chapter_nav(slide, chapter_idx)
 
-    add_textbox(
-        slide, MARGIN_X, 0.65, CONTENT_W, 0.27,
-        text=subtitle, font_size=9.2, color=C_SUB,
-        align=PP_ALIGN.LEFT, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0)
-    )
-    add_rect(slide, MARGIN_X, 0.96, CONTENT_W, 0.014, fill=C_BORDER, border=None)
-
-    if viewpoint_label and viewpoint_text:
-        vy, vh = 6.60, 0.48
-        add_rect(slide, MARGIN_X, vy, CONTENT_W, vh, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.75)
-        add_rect(slide, MARGIN_X, vy, 0.065, vh, fill=C_RED, border=None)
-        tb = add_textbox(slide, MARGIN_X + 0.17, vy, CONTENT_W - 0.26, vh,
+    sy, sh = 0.65, 0.42
+    add_rect(slide, MARGIN_X, sy, CONTENT_W, sh, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.75)
+    add_rect(slide, MARGIN_X, sy, 0.065, sh, fill=C_NAVY, border=None)
+    tb_top = add_textbox(slide, MARGIN_X + 0.16, sy, CONTENT_W - 0.26, sh,
                          valign=MSO_ANCHOR.MIDDLE, margin=(0, 0.02, 0, 0))
-        add_rich_para(
-            tb.text_frame,
-            [(viewpoint_label, 9.6, True, C_RED), (viewpoint_text, 9.2, False, C_BLACK)],
-            first=True, line_spacing=1.12, space_after=0
-        )
+    add_rich_para(
+        tb_top.text_frame,
+        [("一眼看懂｜", 9.6, True, C_NAVY), (tldr, 9.4, False, C_BLACK)],
+        first=True, line_spacing=1.10, space_after=0
+    )
+
+    vy, vh = 6.60, 0.48
+    add_rect(slide, MARGIN_X, vy, CONTENT_W, vh, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.75)
+    add_rect(slide, MARGIN_X, vy, 0.065, vh, fill=C_RED, border=None)
+    tb_bot = add_textbox(slide, MARGIN_X + 0.17, vy, CONTENT_W - 0.26, vh,
+                         valign=MSO_ANCHOR.MIDDLE, margin=(0, 0.02, 0, 0))
+    add_rich_para(
+        tb_bot.text_frame,
+        [("本页总结｜", 9.6, True, C_RED), (takeaway, 9.2, False, C_BLACK)],
+        first=True, line_spacing=1.12, space_after=0
+    )
 
     add_textbox(slide, MARGIN_X, 7.15, CONTENT_W - 1.0, 0.24,
-                text=footer_source, font_size=7.2, color=C_MUTED,
+                text=footer_source, font_size=7.0, color=C_MUTED,
                 valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
     add_textbox(slide, 13.333 - MARGIN_X - 0.9, 7.15, 0.9, 0.24,
                 text=f"{page_num} / {TOTAL_SLIDES}", font_size=7.8, color=C_MUTED,
                 align=PP_ALIGN.RIGHT, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
 
-def add_badge(slide, x: float, y: float, text: str, size: float = 0.24,
-              bg: RGBColor = C_RED, font_size: float = 8.4):
+def add_badge(slide, x: float, y: float, text: str, size: float = 0.26,
+              bg: RGBColor = C_RED, font_size: float = 8.8):
     sh = slide.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(size), Inches(size))
     sh.fill.solid()
     sh.fill.fore_color.rgb = bg
@@ -337,18 +333,9 @@ def add_arrow_right(slide, x: float, y: float, w: float = 0.20, h: float = 0.14,
     return sh
 
 
-def add_arrow_down(slide, x: float, y: float, w: float = 0.16, h: float = 0.18, color: RGBColor = C_NAVY):
-    sh = slide.shapes.add_shape(MSO_SHAPE.DOWN_ARROW, Inches(x), Inches(y), Inches(w), Inches(h))
-    sh.fill.solid()
-    sh.fill.fore_color.rgb = color
-    sh.line.fill.background()
-    remove_shadow(sh)
-    return sh
-
-
 def add_pill(slide, x: float, y: float, w: float, h: float, text: str,
              fg: RGBColor = C_RED, bg: RGBColor = C_RED_PALE,
-             border: RGBColor = C_RED_MID, font_size: float = 7.6):
+             border: RGBColor = C_RED_MID, font_size: float = 7.4):
     sh = add_rect(slide, x, y, w, h, fill=bg, border=border, border_pt=0.65, rounded=True)
     tf = sh.text_frame
     tf.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -364,10 +351,10 @@ def add_pill(slide, x: float, y: float, w: float, h: float, text: str,
     return sh
 
 
-def style_table_cell(cell, text: str, size: float = 8.0, bold: bool = False,
+def style_table_cell(cell, text: str, size: float = 7.8, bold: bool = False,
                      color: RGBColor = C_TEXT, bg: Optional[RGBColor] = None,
                      align: PP_ALIGN = PP_ALIGN.CENTER, font_name: str = FONT_CN,
-                     border_hex: str = "D9D9D9", pad_lr: float = 0.045, pad_tb: float = 0.025) -> None:
+                     border_hex: str = "D9D9D9", pad_lr: float = 0.045, pad_tb: float = 0.022) -> None:
     if bg is not None:
         cell.fill.solid()
         cell.fill.fore_color.rgb = bg
@@ -378,7 +365,7 @@ def style_table_cell(cell, text: str, size: float = 8.0, bold: bool = False,
     tf.word_wrap = True
     p = tf.paragraphs[0]
     p.alignment = align
-    p.line_spacing = 1.08
+    p.line_spacing = 1.12
     r = p.add_run()
     r.text = text
     r.font.size = Pt(size)
@@ -388,7 +375,7 @@ def style_table_cell(cell, text: str, size: float = 8.0, bold: bool = False,
 
 
 # ---------------------------------------------------------------------------
-# Slide Builders (1–12, STRICTLY NO Speaker Notes)
+# Slide Builders (1–12, Plain Chinese + English Proper Nouns, Zero Notes)
 # ---------------------------------------------------------------------------
 def build_slide_01_cover(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
@@ -397,934 +384,765 @@ def build_slide_01_cover(prs: Presentation) -> None:
 
     add_rect(slide, 0, 0, 13.333, 0.08, fill=C_RED, border=None)
 
-    add_textbox(slide, 0.72, 1.05, 6.4, 0.30,
-                text="前沿语音论文深度洞察 · INTERSPEECH 2026",
-                font_size=10.6, bold=True, color=C_RED, margin=(0, 0, 0, 0))
+    add_textbox(slide, 0.72, 0.90, 6.4, 0.30,
+                text="语音论文通俗洞察 · 大白话精简版（Interspeech 2026）",
+                font_size=10.3, bold=True, color=C_RED, margin=(0, 0, 0, 0))
 
-    tb = add_textbox(slide, 0.72, 1.48, 6.45, 2.05, margin=(0, 0, 0, 0))
-    add_rich_para(tb.text_frame, [("READ 论文深度洞察", 33.5, True, C_BLACK)],
-                  first=True, line_spacing=1.12, space_after=8)
-    add_rich_para(tb.text_frame, [("用逆向 TTS 声学差异\n重构无参考 ASR 评估", 22.5, True, C_BLACK)],
-                  line_spacing=1.28, space_after=0)
+    tb = add_textbox(slide, 0.72, 1.30, 6.45, 1.66, margin=(0, 0, 0, 0))
+    add_rich_para(tb.text_frame, [("READ 论文深度洞察", 30.0, True, C_BLACK)],
+                  first=True, line_spacing=1.14, space_after=6)
+    add_rich_para(tb.text_frame, [("请语音合成模型“照着候选字读一遍”\n没标准答案也能精准抓错词", 19.0, True, C_BLACK)],
+                  line_spacing=1.32, space_after=0)
 
-    add_rect(slide, 0.72, 3.68, 1.70, 0.055, fill=C_RED, border=None)
+    add_rect(slide, 0.72, 3.04, 1.70, 0.055, fill=C_RED, border=None)
 
-    add_textbox(slide, 0.72, 3.92, 6.35, 0.72,
-                text="Read What You Hear: Reference-Free Hypotheses Evaluation with Acoustic Discrepancy\nZhihan Li, Hankun Wang, Yiwei Guo, Bohan Li, Xie Chen, Kai Yu* · arXiv:2606.04680v2\n上海交通大学 X-LANCE Lab · 教育部人工智能重点实验室",
-                font_size=9.5, color=C_SUB, line_spacing=1.40, margin=(0, 0, 0, 0))
+    add_rect(slide, 0.72, 3.28, 6.32, 1.48, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.85)
+    add_rect(slide, 0.72, 3.28, 0.075, 1.48, fill=C_NAVY, border=None)
+    add_textbox(slide, 0.94, 3.38, 5.8, 0.24, text="这篇论文讲什么（一眼看懂）",
+                font_size=9.6, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    add_textbox(slide, 0.94, 3.66, 5.90, 0.98,
+                text="语音识别线上没有标准答案，怎么判断哪个结果对？READ 的脑洞特别直观：拿一个现成冻结的语音合成模型 CosyVoice2，假装照着候选文字去读原录音，哪一秒读得别扭、尖峰飙高，就说明那儿的字识别错了！不用额外训练，也不依赖人工标注。",
+                font_size=8.9, color=C_TEXT, line_spacing=1.32, margin=(0, 0, 0, 0))
 
     cards = [
-        ("零额外训练", "冻结 CosyVoice2 即插即用"),
-        ("最高 -21.46%", "N-Best 重打分相对降错"),
-        ("r = 0.8539", "0 dB 强噪与 WER 相关性"),
+        ("免训练直接用", "现成冻结 CosyVoice2 就能跑"),
+        ("最高少错 21.46%", "单模型前 5 候选 8 集全胜"),
+        ("极吵相关度 0.85", "越吵闹的环境反而抓得越准"),
     ]
-    cw, gap = 2.00, 0.16
+    cw, gap = 2.02, 0.13
     for i, (k, v) in enumerate(cards):
         cx = 0.72 + i * (cw + gap)
-        add_rect(slide, cx, 5.05, cw, 0.84, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-        add_rect(slide, cx, 5.05, cw, 0.05, fill=C_RED if i == 1 else C_NAVY, border=None)
-        add_textbox(slide, cx + 0.12, 5.19, cw - 0.24, 0.32, text=k, font_size=13.0, bold=True,
+        add_rect(slide, cx, 5.04, cw, 0.86, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_rect(slide, cx, 5.04, cw, 0.05, fill=C_RED if i == 1 else C_NAVY, border=None)
+        add_textbox(slide, cx + 0.10, 5.20, cw - 0.20, 0.30, text=k, font_size=10.5, bold=True,
                     color=C_RED_DARK if i == 1 else C_NAVY, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.12, 5.53, cw - 0.24, 0.26, text=v, font_size=7.9, color=C_SUB, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.10, 5.54, cw - 0.20, 0.24, text=v, font_size=7.2, color=C_SUB, margin=(0, 0, 0, 0))
 
     add_image_fit(slide, FIG_DIR / "cover_read_visual.png", 7.35, 1.15, 5.45, 4.75,
                   pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE)
 
     add_rect(slide, 0.72, 6.72, 11.89, 0.015, fill=C_BORDER, border=None)
-    add_textbox(slide, 0.72, 6.84, 9.5, 0.28,
-                text="汇报版 · 原生可编辑 PowerPoint · 12 页 · 无演讲稿（含原始论文图与 300 DPI 自绘数据图）",
+    add_textbox(slide, 0.72, 6.84, 9.6, 0.28,
+                text="汇报版 · 原生可编辑 · 共 12 页 · 无演讲稿（上海交通大学 X-LANCE 实验室 · arXiv:2606.04680 · 通俗中文讲解）",
                 font_size=8.0, color=C_MUTED, margin=(0, 0, 0, 0))
     add_textbox(slide, 11.0, 6.84, 1.61, 0.28, text="2026 年 12 月",
                 font_size=8.0, color=C_MUTED, align=PP_ALIGN.RIGHT, margin=(0, 0, 0, 0))
 
 
-def build_slide_02_agenda(prs: Presentation) -> None:
+def build_slide_02_overview(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="核心结论与报告脉络：补齐贝叶斯公式中缺失的声学项",
-        subtitle="以“以合成做分析（Analysis-by-Synthesis）”为核心思想，把冻结 AR TTS 变成无参考、帧级可定位的声学裁判",
+        title="全篇导读：三步看懂“反向听音校验”为什么能抓错词",
+        tldr="只讲三件事：老方法为什么失灵、READ 怎么靠合成模型反查原声、效果有多猛以及思必驰怎么落地。",
         page_num=2,
-        viewpoint_label="核心判断｜",
-        viewpoint_text="READ 不改 ASR 模型、不需真值标注、不依赖错标训练，单靠 TTS 的声学先验即可在清洁与极端噪声下实现显著精炼收益。",
+        takeaway="好答案不仅要句子通顺，照着它还得能高概率还原出真实原声——这就是 READ 最聪明的直觉。",
     )
 
-    # Executive thesis banner
-    add_rect(slide, MARGIN_X, 1.18, CONTENT_W, 1.18, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.85)
-    add_rect(slide, MARGIN_X, 1.18, 0.075, 1.18, fill=C_NAVY, border=None)
-    add_textbox(slide, MARGIN_X + 0.24, 1.29, 2.2, 0.26, text="一句话核心洞见",
-                font_size=9.5, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    tb = add_textbox(slide, MARGIN_X + 0.24, 1.56, CONTENT_W - 0.50, 0.72, margin=(0, 0, 0, 0))
+    add_rect(slide, MARGIN_X, 1.24, CONTENT_W, 1.08, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
+    add_rect(slide, MARGIN_X, 1.24, 0.075, 1.08, fill=C_RED, border=None)
+    add_textbox(slide, MARGIN_X + 0.22, 1.34, 2.6, 0.24, text="用一句话讲完这篇论文",
+                font_size=9.5, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
+    tb = add_textbox(slide, MARGIN_X + 0.22, 1.62, CONTENT_W - 0.44, 0.60, margin=(0, 0, 0, 0))
     add_rich_para(tb.text_frame, [
-        ("传统无参考评估长期偏科语言先验 ", 11.2, False, C_TEXT),
-        ("P(text)", 11.0, True, C_NAVY),
-        (" 而忽视声学似然 ", 11.2, False, C_TEXT),
-        ("P(speech | text)", 11.0, True, C_RED),
-        ("。READ 利用预训练离散自回归 TTS（", 11.2, False, C_TEXT),
-        ("CosyVoice2", 10.8, True, C_NAVY),
-        ("）在 Teacher-Forcing 模式下计算 ", 11.2, False, C_TEXT),
-        ("−log P(y_t | x, y_<t)", 10.8, True, C_RED),
-        ("，首次得到与语音帧严格对齐、具备强局部性的声学差异图谱，打通评估、定位与多系统融合闭环。", 11.2, False, C_TEXT),
-    ], first=True, line_spacing=1.32, space_after=0)
+        ("传统纠错只管", 11.0, False, C_TEXT),
+        ("“这句话通不通顺”", 11.0, True, C_NAVY),
+        ("，不管读音像不像；READ 反其道而行，借现成冻结的 ", 11.0, False, C_TEXT),
+        ("CosyVoice2 语音合成模型", 11.0, True, C_RED),
+        (" 照着候选文字去核对原录音，", 11.0, False, C_TEXT),
+        ("哪一帧违和度飙高就抓出哪儿的错词", 11.0, True, C_NAVY),
+        ("，一举救活了嘈杂和中英混语场景。", 11.0, False, C_TEXT),
+    ], first=True, line_spacing=1.30, space_after=0)
 
-    # 3 chapter roadmap cards
     chapters = [
-        ("01", "洞察分析", "第 3–4 页", C_NAVY, [
-            "拆解无参考评估四大痛点：过度自信、LM 失明、粒度粗、ROVER 易崩",
-            "对比参考 WER、置信度、LM、QE 与 READ 范式差异",
-            "建立贝叶斯视角下声学接地的不可替代性",
+        ("01", "痛点与思路", "第 3–4 页", C_NAVY, [
+            "模型爱盲目自信，纯文本纠错又听不见声音",
+            "吵闹或混语下，传统投票法会被弱队友拖垮",
+            "用大白话讲清“顺口”和“贴合原声”两件事",
+            "对比五种无参考评估路线，看清 READ 的位置",
         ]),
-        ("02", "技术解构", "第 5–7 页", C_RED, [
-            "推导 Eq.(1)–(2) 帧级条件似然与时域局部性原理",
-            "解析 Eq.(3)–(4) 内部自注意力单调对齐（DP）与案例峰值定位",
-            "拆解句级重打分、片段级融合（>98%降READ）与 R+.",
+        ("02", "原理怎么用", "第 5–7 页", C_RED, [
+            "冻结 CosyVoice2 逐帧算“违和度”曲线",
+            "靠模型内部注意力路线图把尖峰贴回具体字",
+            "整句挑优、争议片段拼接、联合传统投票法",
+            "给主力模型 0.95 微偏置，防止声学单边跑偏",
         ]),
-        ("03", "实证与落地", "第 8–12 页", C_NAVY, [
-            "验证 Fig.3 强相关性：Clean 0.7213 → 0 dB 0.8539",
-            "量化 8 库 N-Best（最高 -21.46%）与 0 dB 抗噪反超",
-            "复盘思必驰 1206/1212 双轨演化、局限与 3 阶段路线",
+        ("03", "效果与落地", "第 8–12 页", C_NAVY, [
+            "越吵越灵：相关度一路升到 0.8539",
+            "Whisper large-v3 前 5 候选 8 集全赢",
+            "0 分贝极吵下全线逆转传统投票法崩盘",
+            "思必驰如何同时用在训练奖励与推理打分",
         ]),
     ]
     cw, gap = (CONTENT_W - 0.36) / 3, 0.18
     for i, (num, cname, pages, acc, items) in enumerate(chapters):
         cx = MARGIN_X + i * (cw + gap)
-        add_rect(slide, cx, 2.66, cw, 2.28, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-        add_rect(slide, cx, 2.66, cw, 0.06, fill=acc, border=None)
-        add_textbox(slide, cx + 0.18, 2.86, 0.56, 0.38, text=num, font_size=20.0, bold=True, color=acc, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.72, 2.90, 2.1, 0.32, text=cname, font_size=13.5, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_pill(slide, cx + cw - 0.98, 2.92, 0.82, 0.26, pages, fg=acc,
+        add_rect(slide, cx, 2.56, cw, 2.40, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
+        add_rect(slide, cx, 2.56, cw, 0.06, fill=acc, border=None)
+        add_textbox(slide, cx + 0.18, 2.76, 0.56, 0.38, text=num, font_size=20.0, bold=True, color=acc, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.72, 2.80, 2.1, 0.32, text=cname, font_size=13.4, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_pill(slide, cx + cw - 0.98, 2.82, 0.82, 0.26, pages, fg=acc,
                  bg=C_RED_PALE if acc == C_RED else C_NAVY_PALE,
                  border=C_RED_MID if acc == C_RED else C_NAVY_BORDER, font_size=7.4)
-        add_rect(slide, cx + 0.18, 3.36, cw - 0.36, 0.012, fill=C_BORDER, border=None)
-        tb = add_textbox(slide, cx + 0.18, 3.50, cw - 0.36, 1.32, margin=(0, 0, 0, 0))
+        add_rect(slide, cx + 0.18, 3.26, cw - 0.36, 0.012, fill=C_BORDER, border=None)
+        tb = add_textbox(slide, cx + 0.18, 3.42, cw - 0.36, 1.38, margin=(0, 0, 0, 0))
         for j, it in enumerate(items):
-            add_rich_para(tb.text_frame, [("▪  ", 9.0, True, acc), (it, 9.0, False, C_TEXT)],
-                          first=(j == 0), line_spacing=1.28, space_after=6)
+            add_rich_para(tb.text_frame, [("▪  ", 8.9, True, acc), (it, 8.9, False, C_TEXT)],
+                          first=(j == 0), line_spacing=1.26, space_after=6)
 
-    # Bottom 4 KPI summary cards
     kpis = [
-        ("−21.46%", "SPGI-val N-Best 降幅", "4.24% → 3.33%（8 库全胜）", C_RED),
-        ("8.22 vs 20.84", "TALCS 混语系统融合 MER", "READ-Seg 逆转 ROVER 崩溃", C_NAVY),
-        ("4.87 vs 11.53", "0 dB LS-clean 极限 WER", "较最优单系统 6.81% 仍降 28.5%", C_RED),
-        (">98%", "片段级合并一致性", "逐段同时实现 READ 下降", C_NAVY),
+        ("−21.46%", "单模型重排最高降错", "SPGISpeech 从 4.24% 降到 3.33%", C_RED),
+        ("8.22% vs 20.84%", "中英混语 TALCS 对比", "彻底拯救传统投票法崩盘", C_NAVY),
+        ("4.87% vs 11.53%", "0 分贝极吵对比", "LibriSpeech 远胜传统投票法", C_RED),
+        ("超过 98%", "拼接片段更贴合原声", "每段合并结果都同步更像原声", C_NAVY),
     ]
     kw = (CONTENT_W - 0.45) / 4
     for i, (val, lab, sub, col) in enumerate(kpis):
         kx = MARGIN_X + i * (kw + 0.15)
-        add_rect(slide, kx, 5.24, kw, 1.08, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
-        add_textbox(slide, kx + 0.14, 5.36, kw - 0.28, 0.36, text=val, font_size=16.5, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, kx + 0.14, 5.75, kw - 0.28, 0.24, text=lab, font_size=8.6, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, kx + 0.14, 5.99, kw - 0.28, 0.24, text=sub, font_size=7.6, color=C_SUB, margin=(0, 0, 0, 0))
+        add_rect(slide, kx, 5.22, kw, 1.14, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_textbox(slide, kx + 0.12, 5.34, kw - 0.24, 0.36, text=val, font_size=14.6, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.12, 5.75, kw - 0.24, 0.24, text=lab, font_size=8.6, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.12, 6.02, kw - 0.24, 0.24, text=sub, font_size=7.4, color=C_SUB, margin=(0, 0, 0, 0))
 
 
-def build_slide_03_challenge(prs: Presentation) -> None:
+def build_slide_03_motivation(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="无参考 ASR 评估长期失明于声学信号，极易在噪声与混语下失效",
-        subtitle="真实部署没有 ground-truth 标注，现有打分与投票机制在复杂声学和系统性能悬殊场景下频繁失灵",
+        title="传统痛点：没有标准答案时，老方法为什么总在吵闹和混语翻车？",
+        tldr="识别模型爱瞎自信、语言模型听不见发音、传统投票法一遇弱队友或强噪声就被拖崩。",
         page_num=3,
         chapter_idx=0,
-        viewpoint_label="问题定义｜",
-        viewpoint_text="ASR 评估与融合的瓶颈不在“语言不够通顺”，而在缺乏一个脱离单模型黑盒、直接忠实于原始语音信号的无参考声学判据。",
+        takeaway="问题不在候选答案里没有正确答案，而是老方法“只看字、不听声”，根本挑不出来。",
     )
 
-    # Left panel: Real empirical failure evidence
-    lx, lw = MARGIN_X, 5.35
-    add_rect(slide, lx, 1.18, lw, 5.18, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
-    add_rect(slide, lx, 1.18, lw, 0.38, fill=C_NAVY, border=None)
-    add_textbox(slide, lx + 0.16, 1.18, lw - 0.32, 0.38, text="实证痛点：现有评估与融合机制在论文基准上的典型失灵",
-                font_size=9.5, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    lx, lw = MARGIN_X, 5.45
+    add_rect(slide, lx, 1.24, lw, 5.14, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
+    add_rect(slide, lx, 1.24, lw, 0.36, fill=C_NAVY, border=None)
+    add_textbox(slide, lx + 0.16, 1.24, lw - 0.32, 0.36, text="触目惊心的真实翻车案例（论文实测）",
+                font_size=9.2, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
-    # Evidence block 1: Bayes imbalance formula
-    add_rect(slide, lx + 0.18, 1.72, lw - 0.36, 1.02, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.75)
-    add_textbox(slide, lx + 0.30, 1.80, lw - 0.60, 0.24, text="贝叶斯拆解失衡：长期只有 LM，缺少声学项",
-                font_size=8.7, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 0.30, 2.08, lw - 0.60, 0.32,
-                text="P(text | speech)  ∝  P(speech | text)  ×  P(text)",
-                font_size=10.5, bold=True, color=C_BLACK, font_name=FONT_MONO, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_pill(slide, lx + 1.78, 2.43, 1.65, 0.22, "长期缺失 · 声学接地", fg=C_RED, bg=C_RED_PALE, border=C_RED_MID, font_size=6.9)
-    add_pill(slide, lx + 3.56, 2.43, 1.40, 0.22, "LM Rescoring 偏重", fg=C_NAVY, bg=C_NAVY_PALE, border=C_NAVY_BORDER, font_size=6.9)
-
-    # Evidence block 2: ROVER collapse stats
-    add_rect(slide, lx + 0.18, 2.90, lw - 0.36, 1.72, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-    add_textbox(slide, lx + 0.30, 2.98, lw - 0.60, 0.24, text="ROVER 投票崩盘案例（论文 Table 2 & Table 3 实测）",
-                font_size=8.7, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
-
-    bars = [
-        ("TALCS 清洁混语", "最优单系统 Qwen2.5-Omni", 9.21, "ROVER 投票", 20.84, 24.0),
-        ("LS-clean (0 dB)", "最优单系统", 6.81, "ROVER 投票", 11.53, 14.0),
-        ("TEDLIUM3 (0 dB)", "最优单系统", 7.98, "ROVER 投票", 14.31, 17.0),
+    cases = [
+        ("案例 1：中英混语 TALCS（干净录音也崩！）", C_RED,
+         "最强单模型（Qwen2.5-Omni）错率仅 9.21%\n传统投票法一融合，反而飙到 20.84%（翻倍恶化）！"),
+        ("案例 2：0 分贝极吵 LibriSpeech-clean", C_RED,
+         "最强单模型错率 6.81%\n传统投票法直接崩到 11.53%（被最差模型带偏）！"),
+        ("案例 3：前 5 候选其实早有更好答案！", C_NAVY,
+         "Whisper large-v3 默认第一候选 vs 候选池里最好答案：\n• SPGISpeech：4.24% → 2.15%（差近一倍）\n• SWBD 对话：15.02% → 10.51%（差 4.5 个点）\n• TALCS 混语：18.94% → 13.07%（差 5.9 个点）"),
     ]
-    for idx, (sc, blab, bv, rlab, rv, vmax) in enumerate(bars):
-        by = 3.32 + idx * 0.43
-        add_textbox(slide, lx + 0.30, by, 1.38, 0.30, text=sc, font_size=7.8, bold=True, color=C_TEXT,
-                    valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        bw_max = 2.65
-        bw1 = (bv / vmax) * bw_max
-        bw2 = (rv / vmax) * bw_max
-        add_rect(slide, lx + 1.72, by + 0.02, bw1, 0.11, fill=C_NAVY, border=None)
-        add_textbox(slide, lx + 1.76 + bw1, by - 0.02, 0.65, 0.17, text=f"{bv:.2f}%",
-                    font_size=6.8, color=C_NAVY, bold=True, margin=(0, 0, 0, 0))
-        add_rect(slide, lx + 1.72, by + 0.17, bw2, 0.11, fill=C_RED, border=None)
-        add_textbox(slide, lx + 1.76 + bw2, by + 0.13, 0.90, 0.17, text=f"{rv:.2f}% (恶化)",
-                    font_size=6.8, color=C_RED_DARK, bold=True, margin=(0, 0, 0, 0))
+    cy = 1.76
+    chs = [1.14, 1.14, 1.56]
+    for (ct, col, cd), ch in zip(cases, chs):
+        add_rect(slide, lx + 0.18, cy, lw - 0.36, ch, fill=C_WHITE, border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, lx + 0.18, cy, 0.06, ch, fill=col, border=None)
+        add_textbox(slide, lx + 0.34, cy + 0.12, lw - 0.64, 0.24, text=ct, font_size=8.7, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, lx + 0.34, cy + 0.42, lw - 0.64, ch - 0.50, text=cd, font_size=7.9, color=C_TEXT, line_spacing=1.30, margin=(0, 0, 0, 0))
+        cy += ch + 0.14
 
-    # Evidence block 3: Whisper N-Best gap
-    add_rect(slide, lx + 0.18, 4.78, lw - 0.36, 1.40, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-    add_textbox(slide, lx + 0.30, 4.86, lw - 0.60, 0.24, text="N-Best 内部巨大潜力未释放（Whisper large-v3 Top-5）",
-                font_size=8.7, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    gaps = [
-        ("SPGI-val", "4.24%", "2.15%", "−49.3% 潜能"),
-        ("TALCS-test", "18.94%", "13.07%", "−31.0% 潜能"),
-        ("SWBD-test", "15.02%", "10.51%", "−30.0% 潜能"),
-        ("ASRU-test", "9.96%", "6.20%", "−37.8% 潜能"),
-    ]
-    for i, (ds, t1, orc, pct) in enumerate(gaps):
-        gx = lx + 0.30 + (i % 2) * 2.40
-        gy = 5.18 + (i // 2) * 0.45
-        add_rect(slide, gx, gy, 2.26, 0.38, fill=C_BG_GRAY, border=C_BORDER, border_pt=0.55)
-        tb = add_textbox(slide, gx + 0.08, gy, 2.12, 0.38, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_rich_para(tb.text_frame, [
-            (f"{ds}  ", 7.4, True, C_BLACK),
-            (f"{t1}→{orc} ", 7.2, False, C_SUB),
-            (pct, 7.0, True, C_RED_DARK),
-        ], first=True, line_spacing=1.05, space_after=0)
+    add_rect(slide, lx + 0.18, 5.88, lw - 0.36, 0.36, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.6)
+    add_textbox(slide, lx + 0.28, 5.88, lw - 0.56, 0.36,
+                text="结论：正确答案往往就在前 5 候选里，缺的是一位真正“会听音”的裁判！",
+                font_size=7.8, bold=True, color=C_RED_DARK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
-    # Right panel: 4 numbered challenge cards
     rx = lx + lw + 0.24
     rw = CONTENT_W - lw - 0.24
-    challenges = [
-        ("1", "无真值盲评校准失真（Confidence Overconfidence）",
-         "ASR 解码器内部后验置信度完全依赖模型自身表征，遇到域外口音、噪音声学模糊或错误路径时常出现过度自信，无法可靠跨系统横向对比。",
-         "痛点：内部信号不能自证清白", C_NAVY),
-        ("2", "纯文本语言模型对声学证据完全失明（LM Blindness）",
-         "外部 LM Rescoring 仅评估句法与词频流畅度，面对“语法通顺但读错音/漏词/同音混淆”的声学幻觉往往反而给予更高分数。",
-         "痛点：只看流畅度不听声音", C_RED),
-        ("3", "有监督 QE 缺乏细粒度错词定位与泛化能力",
-         "eWER 等质量估计模型依赖错标训练集拟合整句标量错误率，难以跨 ASR 架构迁移，更无法告知“哪一帧、哪一个词”与语音失配。",
-         "痛点：黑盒整句打分难诊断", C_NAVY),
-        ("4", "强噪声与中英混语下判别式融合极其脆弱",
-         "ROVER 词级投票缺乏声学裁决力：当某个候选系统在混语（NeMo 在 TALCS 44.47%）或 0 dB 噪声下崩溃时，错误票数会直接污染最终结果。",
-         "痛点：缺乏抗噪声学锚点", C_RED),
+    challs = [
+        ("1", "识别模型爱“盲目自信”", C_NAVY,
+         "很多识别模型就算把词听错了，给自己打的把握分依然很高。尤其是换了口音或背景吵起来的时候，这种虚假自信特别误导人。"),
+        ("2", "纯文字打分“听不见发音”", C_RED,
+         "用语言模型给候选句子打分，它只看句子顺不顺口。遇到“语句通顺但跟原录音读音完全不一样”的脑补幻觉，语言模型根本发现不了。"),
+        ("3", "专门训练评估器成本高、泛化差", C_NAVY,
+         "传统质量预测模型必须靠大量“标好错在哪”的数据去专门训练，一旦换了识别模型架构或新噪声场景，效果就容易掉链子，也定位不到具体错字。"),
+        ("4", "传统投票法怕“强弱悬殊 + 强噪声”", C_RED,
+         "传统投票法假设每个模型实力差不多。遇到中英混语或极吵环境，只要有一两个弱模型胡言乱语，投票结果就会被硬生生拉下水。"),
     ]
-    ch_h = 1.18
-    ch_gap = 0.15
-    for i, (num, title_c, desc, tag, acc) in enumerate(challenges):
-        cy = 1.18 + i * (ch_h + ch_gap)
-        add_rect(slide, rx, cy, rw, ch_h, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-        add_rect(slide, rx, cy, 0.06, ch_h, fill=acc, border=None)
-        add_badge(slide, rx + 0.18, cy + 0.18, num, size=0.28, bg=acc, font_size=9.5)
-        add_textbox(slide, rx + 0.56, cy + 0.15, rw - 0.72, 0.28, text=title_c,
-                    font_size=10.1, bold=True, color=C_BLACK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        add_textbox(slide, rx + 0.56, cy + 0.45, rw - 0.72, 0.46, text=desc,
-                    font_size=8.3, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
-        add_pill(slide, rx + 0.56, cy + 0.90, 2.35, 0.21, tag, fg=acc,
-                 bg=C_RED_PALE if acc == C_RED else C_NAVY_PALE,
-                 border=C_RED_MID if acc == C_RED else C_NAVY_BORDER, font_size=6.9)
+    for i, (num, t, col, d) in enumerate(challs):
+        yy = 1.24 + i * 1.32
+        add_rect(slide, rx, yy, rw, 1.18, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx, yy, 0.06, 1.18, fill=col, border=None)
+        add_badge(slide, rx + 0.18, yy + 0.18, num, size=0.27, bg=col, font_size=9.0)
+        add_textbox(slide, rx + 0.54, yy + 0.16, rw - 0.70, 0.26, text=t, font_size=9.7, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 0.54, yy + 0.48, rw - 0.70, 0.60, text=d, font_size=8.0, color=C_TEXT, line_spacing=1.25, margin=(0, 0, 0, 0))
 
 
 def build_slide_04_taxonomy(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="READ 将评估范式从“判别打分”转向“逆向生成声学接地”",
-        subtitle="同时横跨参考评估（Reference-based）与无参考外部评估（Reference-free External），直接赋能三类假设精炼",
+        title="范式转向：从“猜字顺不顺”转向“反向读一遍查原声”",
+        tldr="老方法只查“这句话合不合语法”，READ 补上了最关键的另一半——“照着这句话能不能读出原声”。",
         page_num=4,
         chapter_idx=0,
-        viewpoint_label="范式跃迁｜",
-        viewpoint_text="与需错标训练的 QE 或只看文本的 LM 不同，READ 把开源 AR TTS 转化为零训练、模型无关的声学证据验证器。",
+        takeaway="把现成的语音合成模型反过来当“听音验错器”，免训练、免标准答案、还能精准定位错词。",
     )
 
-    # Top row: Original Fig 1 + core takeaway box
+    lx, lw = MARGIN_X, 5.45
     add_image_fit(
         slide, FIG_DIR / "fig1_taxonomy.png",
-        MARGIN_X, 1.18, 8.25, 2.66,
-        pad=0.07, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="图 1（论文原图）：READ 在参考评估、无参考评估与下游假设精炼（N-Best / 系统融合 / 纠错）中的全景定位。",
-        caption_h=0.24, caption_size=7.3,
+        lx, 1.24, lw, 3.82,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：左侧需要人工标准答案，右侧不需要标准答案——READ 是全新的“反向生成核对原声”分支。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    rx, rw = MARGIN_X + 8.45, CONTENT_W - 8.45
-    add_rect(slide, rx, 1.18, rw, 2.42, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
-    add_rect(slide, rx, 1.18, rw, 0.055, fill=C_RED, border=None)
-    add_textbox(slide, rx + 0.18, 1.32, rw - 0.36, 0.28, text="READ 为何能同时兼容两大象限？",
-                font_size=10.0, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    tb = add_textbox(slide, rx + 0.18, 1.66, rw - 0.36, 1.82, margin=(0, 0, 0, 0))
-    pts = [
-        ("无参考评估：", "直接对比假设文本 x 与原始语音 y，按 −log P_θ(y|x) 对任意多条候选排序。"),
-        ("有参考诊断：", "当存在 GT 时，比较 READ(hyp,y) − READ(GT,y)，量化声学误差严重度。"),
-        ("逆向零训练：", "无需针对 Whisper、NeMo 或目标语料微调，评估能力完全源自 TTS 预训练声学先验。"),
-        ("与生成纠错互补：", "LLM 纠错跳过显式评估；READ 提供可解释、可追溯的误差定位信号。"),
-    ]
-    for i, (h, b) in enumerate(pts):
-        add_rich_para(tb.text_frame, [("▸ ", 8.4, True, C_RED), (h, 8.3, True, C_BLACK), (b, 8.2, False, C_TEXT)],
-                      first=(i == 0), line_spacing=1.22, space_after=5)
+    add_rect(slide, lx, 5.20, lw, 1.20, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
+    add_textbox(slide, lx + 0.16, 5.30, lw - 0.32, 0.24, text="用大白话理解背后的数学直觉（两项都要好）",
+                font_size=8.8, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    add_rect(slide, lx + 0.16, 5.60, lw - 0.32, 0.34, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.6)
+    add_textbox(slide, lx + 0.20, 5.60, lw - 0.40, 0.34,
+                text="好识别结果  =  “句子本身合情合理”  ×  “照着读能还原出原录音”",
+                font_size=8.1, bold=True, color=C_RED_DARK, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_textbox(slide, lx + 0.16, 6.00, lw - 0.32, 0.32,
+                text="以前大家只盯着左半边拼命加语言模型，却把右半边“原声核对”给丢了。",
+                font_size=7.5, color=C_SUB, margin=(0, 0, 0, 0))
 
-    # Bottom row: 5-method comparison matrix table
-    add_textbox(slide, MARGIN_X, 3.92, 6.5, 0.26, text="表：五类 ASR 假设评估范式系统对比",
-                font_size=9.5, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-
-    headers = ["评估范式", "是否需真值", "是否看语音", "额外训练", "定位粒度", "抗噪/跨模型表现", "核心局限"]
-    rows = [
-        ["WER / 语义距离", "需要 GT", "否（纯文本）", "否", "词级对齐", "—（仅离线基准）", "真实部署无真值可用"],
-        ["ASR 内部置信度", "否", "隐式（内部）", "否", "词/句级", "较弱（易过度自信）", "强绑定单模型，跨系统难比"],
-        ["外部 LM 重打分", "否", "否（纯文本）", "预训练 LM", "词/句级", "弱（忽略声学失配）", "偏向语法通顺，漏放同音幻觉"],
-        ["有监督 QE（如 eWER）", "否（推理）", "是", "是（需错标）", "多为整句", "受训练域分布限制", "泛化依赖错标语料，难定位"],
-        ["READ（本文）", "否（可选 GT）", "是（显式似然）", "零训练", "帧级→片段级", "强（0 dB r=0.8539）", "不区分 S/D/I；偏重声学项"],
-    ]
-    tbl_shape = slide.shapes.add_table(len(rows) + 1, 7, Inches(MARGIN_X), Inches(4.22),
-                                       Inches(CONTENT_W), Inches(2.22))
-    tbl = tbl_shape.table
-    col_w = [1.85, 1.15, 1.35, 1.15, 1.25, 2.05, 3.573]
-    for ci, cw in enumerate(col_w):
-        tbl.columns[ci].width = Inches(cw)
-
-    tbl.rows[0].height = Inches(0.36)
-    for ci, h in enumerate(headers):
-        style_table_cell(tbl.cell(0, ci), h, size=8.3, bold=True, color=C_WHITE, bg=C_NAVY,
-                         align=PP_ALIGN.CENTER if ci in (1, 2, 3, 4) else PP_ALIGN.LEFT, border_hex="1F3A5F")
-
-    for ri, rdata in enumerate(rows):
-        is_read = (ri == len(rows) - 1)
-        tbl.rows[ri + 1].height = Inches(0.37)
-        bg = C_RED_PALE if is_read else (C_BG_LIGHT if ri % 2 == 1 else C_WHITE)
-        for ci, val in enumerate(rdata):
-            fg = C_RED_DARK if (is_read and ci in (0, 3, 4, 5)) else (C_BLACK if is_read else C_TEXT)
-            style_table_cell(
-                tbl.cell(ri + 1, ci), val, size=8.0,
-                bold=(is_read and ci in (0, 3, 4, 5)) or (ci == 0),
-                color=fg, bg=bg,
-                align=PP_ALIGN.CENTER if ci in (1, 2, 3, 4) else PP_ALIGN.LEFT,
-                border_hex="F6C8CA" if is_read else "D9D9D9",
-            )
-
-
-def build_slide_05_formulation(prs: Presentation) -> None:
-    slide = prs.slides.add_slide(prs.slide_layouts[6])
-    add_slide_chrome(
-        slide,
-        title="以合成做分析：冻结 AR TTS 逐帧输出可解释声学差异序列",
-        subtitle="将任意 (假设文本 x, 离散语音 token y) 输入 Teacher-Forcing 因果 Transformer，负对数似然直接化作失配警报",
-        page_num=5,
-        chapter_idx=1,
-        viewpoint_label="数学本质｜",
-        viewpoint_text="READ(x, y) 精确等价于整句语音的条件负对数似然 −log P_θ(y | x)；逐帧项 READ_t 天然具备强时域局部性。",
-    )
-
-    # Left: Native architectural flow + Eq (1) & (2)
-    lx, lw = MARGIN_X, 7.25
-    add_rect(slide, lx, 1.18, lw, 5.20, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
-    add_rect(slide, lx, 1.18, lw, 0.36, fill=C_NAVY, border=None)
-    add_textbox(slide, lx + 0.16, 1.18, lw - 0.32, 0.36, text="READ 计算流程：冻结 CosyVoice2 的 Teacher-Forcing 前向评估",
-                font_size=9.3, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-    # Input boxes
-    add_rect(slide, lx + 0.24, 1.76, 1.85, 0.72, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.9)
-    add_textbox(slide, lx + 0.32, 1.83, 1.69, 0.24, text="ASR 候选假设文本 x", font_size=8.4, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 0.32, 2.09, 1.69, 0.28, text="X = (x₁, x₂, …, xₙ)", font_size=8.2, color=C_SUB, font_name=FONT_MONO, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-
-    add_rect(slide, lx + 0.24, 2.66, 1.85, 0.72, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.9)
-    add_textbox(slide, lx + 0.32, 2.73, 1.69, 0.24, text="原始语音离散 Token y", font_size=8.4, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 0.32, 2.99, 1.69, 0.28, text="Y = (y₁, y₂, …, yₜ)", font_size=8.2, color=C_SUB, font_name=FONT_MONO, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-
-    add_arrow_right(slide, lx + 2.15, 2.05, 0.22, 0.14, C_NAVY)
-    add_arrow_right(slide, lx + 2.15, 2.95, 0.22, 0.14, C_NAVY)
-
-    # Center frozen AR TTS block
-    add_rect(slide, lx + 2.44, 1.76, 2.35, 1.62, fill=C_NAVY_PALE, border=C_NAVY, border_pt=1.3)
-    add_pill(slide, lx + 2.94, 1.88, 1.35, 0.22, "参数冻结 · 零微调", fg=C_WHITE, bg=C_NAVY, border=C_NAVY, font_size=6.8)
-    add_textbox(slide, lx + 2.54, 2.18, 2.15, 0.28, text="离散 AR TTS（CosyVoice2）", font_size=8.8, bold=True, color=C_BLACK, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 2.54, 2.46, 2.15, 0.42, text="Decoder-Only 因果 Transformer\nTeacher-Forcing 单次前向", font_size=7.6, color=C_SUB, align=PP_ALIGN.CENTER, line_spacing=1.22, margin=(0, 0, 0, 0))
-    add_rect(slide, lx + 2.66, 2.94, 1.91, 0.30, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.6)
-    add_textbox(slide, lx + 2.66, 2.94, 1.91, 0.30, text="输入拼接：[x₁..xₙ | y₁..yₜ]", font_size=7.4, color=C_NAVY, font_name=FONT_MONO, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-    add_arrow_right(slide, lx + 4.86, 2.50, 0.22, 0.16, C_RED)
-
-    # Output frame-level READ & attention
-    add_rect(slide, lx + 5.14, 1.76, 1.88, 0.72, fill=C_RED_PALE, border=C_RED, border_pt=1.0)
-    add_textbox(slide, lx + 5.20, 1.83, 1.76, 0.24, text="帧级声学差异序列", font_size=8.3, bold=True, color=C_RED_DARK, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 5.20, 2.09, 1.76, 0.28, text="READₜ = −log ℓₜ", font_size=8.0, color=C_RED, font_name=FONT_MONO, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-
-    add_rect(slide, lx + 5.14, 2.66, 1.88, 0.72, fill=C_WHITE, border=C_BORDER_STRONG, border_pt=0.9)
-    add_textbox(slide, lx + 5.20, 2.73, 1.76, 0.24, text="自注意力对齐矩阵", font_size=8.3, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 5.20, 2.99, 1.76, 0.28, text="A ∈ ℝ^{T×N} → DP π*", font_size=7.8, color=C_SUB, font_name=FONT_MONO, align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
-
-    # Equations card
-    add_rect(slide, lx + 0.24, 3.60, lw - 0.48, 2.54, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-    add_textbox(slide, lx + 0.40, 3.70, 5.5, 0.26, text="核心公式推导（论文 Eq. 1 & Eq. 2）",
-                font_size=9.2, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-
-    eq_blocks = [
-        ("Eq. (1) 帧级条件似然", "ℓₜ(x, y) := P_θ(Yₜ = yₜ | X = x, Y_<t = y_<t)",
-         "衡量在给定候选文本 x 与前序声学上下文 y_<t 条件下，真实语音 token yₜ 的生成概率。匹配对高，失配对低。"),
-        ("Eq. (2) 帧级与全局声学差异", "READₜ(x, y) = −log ℓₜ ,   READ(x, y) = Σ_{t=1}^T READₜ = −log P_θ(y | x)",
-         "局部错词只显著推高对应时刻 yₜ 及邻近帧的 NLL 损失，形成可定位的“尖峰警报”；累加即整句全局声学差异。"),
-    ]
-    for i, (lab, eq, desc) in enumerate(eq_blocks):
-        ey = 4.06 + i * 1.00
-        add_rect(slide, lx + 0.40, ey, lw - 0.80, 0.86, fill=C_BG_GRAY, border=C_BORDER, border_pt=0.6)
-        add_rect(slide, lx + 0.40, ey, 0.055, 0.86, fill=C_RED if i == 1 else C_NAVY, border=None)
-        add_textbox(slide, lx + 0.56, ey + 0.06, 2.6, 0.20, text=lab, font_size=7.9, bold=True,
-                    color=C_RED_DARK if i == 1 else C_NAVY, margin=(0, 0, 0, 0))
-        add_textbox(slide, lx + 0.56, ey + 0.26, lw - 1.12, 0.26, text=eq, font_size=9.0, bold=True,
-                    color=C_BLACK, font_name=FONT_MONO, margin=(0, 0, 0, 0))
-        add_textbox(slide, lx + 0.56, ey + 0.53, lw - 1.12, 0.28, text=desc, font_size=7.6, color=C_SUB, margin=(0, 0, 0, 0))
-
-    # Right: 4 core advantages + Why discrete semantic AR TTS?
     rx = lx + lw + 0.24
     rw = CONTENT_W - lw - 0.24
-    advs = [
-        ("01", "无参考评估（Reference-Free）", "仅依赖原始语音 y，无需 GT 标注即可在任意候选假设间横向衡量相对声学质量。", C_NAVY),
-        ("02", "时域局部性（Locality Modeling）", "错词引发的声学失配集中体现在对应帧区间，为细粒度定位与片段拼接奠定物理基础。", C_RED),
-        ("03", "模型无关与零训练（Training-Free）", "不绑定 Whisper/NeMo/Qwen，也不在目标集微调；能力完全来自现成 TTS 内生声学知识。", C_NAVY),
-        ("04", "强噪声鲁棒（Noise Robustness）", "依托 TTS 对语音声学分布的稳定建模，信噪比越低、声学误差占比越高，优势越突出。", C_RED),
+    add_textbox(slide, rx, 1.24, rw, 0.24, text="五类语音识别评估方法通俗对比表",
+                font_size=9.1, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+
+    headers = ["评估方法", "要标准答案吗", "真看原声吗", "要重训吗", "能定位到词吗", "核心局限 / 优势"]
+    rows = [
+        ["常规词错率对比", "必须有", "不看", "不用", "能（对答案）", "线上没有人工真值，没法用"],
+        ["模型自带把握分", "不用", "间接看", "不用", "能（按词元）", "模型常瞎自信，换架构失准"],
+        ["纯文字语言打分", "不用", "完全不看", "不用", "能（按词）", "对“通顺但读音错”完全失明"],
+        ["有监督错率预测", "不用（训练要）", "看", "必须重训", "多数不能", "怕换新场景，依赖错标数据"],
+        ["READ（本论文）", "不用！", "严格核对！", "免训练！", "能！（逐帧级）", "不挑识别模型，越吵越准"],
     ]
-    for i, (num, t, d, col) in enumerate(advs):
-        ay = 1.18 + i * 1.00
-        add_rect(slide, rx, ay, rw, 0.88, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-        add_rect(slide, rx, ay, 0.055, 0.88, fill=col, border=None)
-        add_textbox(slide, rx + 0.16, ay + 0.10, 0.42, 0.24, text=num, font_size=10.5, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, rx + 0.52, ay + 0.10, rw - 0.66, 0.24, text=t, font_size=9.2, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, rx + 0.16, ay + 0.39, rw - 0.30, 0.42, text=d, font_size=8.0, color=C_TEXT, line_spacing=1.20, margin=(0, 0, 0, 0))
+    tbl_sh = slide.shapes.add_table(len(rows) + 1, 6, Inches(rx), Inches(1.52), Inches(rw), Inches(2.90))
+    tbl = tbl_sh.table
+    for ci, w in enumerate([1.36, 0.90, 0.80, 0.72, 0.95, 1.953]):
+        tbl.columns[ci].width = Inches(w)
+    tbl.rows[0].height = Inches(0.36)
+    for ci, h in enumerate(headers):
+        style_table_cell(tbl.cell(0, ci), h, size=7.2, bold=True, color=C_WHITE, bg=C_NAVY,
+                         align=PP_ALIGN.LEFT if ci in (0, 5) else PP_ALIGN.CENTER, border_hex="1F3A5F", pad_lr=0.03)
+    for ri, rdata in enumerate(rows):
+        tbl.rows[ri + 1].height = Inches(0.508)
+        is_ours = (ri == 4)
+        for ci, val in enumerate(rdata):
+            style_table_cell(
+                tbl.cell(ri + 1, ci), val, size=7.2,
+                bold=(ci == 0) or (is_ours and ci in (1, 2, 3, 4)),
+                color=C_RED_DARK if (is_ours and ci in (0, 1, 2, 3, 4)) else C_TEXT,
+                bg=C_RED_PALE if is_ours else (C_BG_LIGHT if ri % 2 == 1 else C_WHITE),
+                align=PP_ALIGN.LEFT if ci in (0, 5) else PP_ALIGN.CENTER,
+                border_hex="F6C8CA" if is_ours else "D9D9D9", pad_lr=0.03
+            )
 
-    # Bottom right note: Why discrete semantic tokens?
-    add_rect(slide, rx, 5.18, rw, 1.20, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.8)
-    add_textbox(slide, rx + 0.16, 5.29, rw - 0.32, 0.24, text="为什么选用基于语义 Token 的 AR TTS？",
-                font_size=8.8, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
-    add_textbox(slide, rx + 0.16, 5.56, rw - 0.32, 0.74,
-                text="CosyVoice2 的自回归模块预测的是离散语义 Token，主要编码语言与发音内容而非背景细微噪声或无关声学纹路；因此它天然更贴近 ASR 识别正误任务，显著降低无关环境干扰。",
-                font_size=8.1, color=C_TEXT, line_spacing=1.24, margin=(0, 0, 0, 0))
+    notes = [
+        ("为什么直接用语音合成模型？", C_NAVY,
+         "一个合格的语音合成模型平时干的就是“看字读音”。反过来喂给它一段真录音和一段候选字，它只要逐帧检查“按这行字我有多大概率能吐出这段真声音”，概率越低，说明候选字越离谱！"),
+        ("为什么不直接让它重读再比波形？", C_RED,
+         "重读生成的新声音受语速、停顿、嗓音影响太大，直接比波形肯定错位。READ 巧妙在“逐帧核对条件概率”——就像老师拿标准录音按着学生写的字一行行检查，严丝合缝不会跑偏。"),
+    ]
+    ny = 4.58
+    for t, col, d in notes:
+        add_rect(slide, rx, ny, rw, 0.84, fill=C_RED_PALE if col == C_RED else C_BG_LIGHT,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.75)
+        add_rect(slide, rx, ny, 0.055, 0.84, fill=col, border=None)
+        add_textbox(slide, rx + 0.14, ny + 0.08, rw - 0.26, 0.22, text=t, font_size=8.6, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, rx + 0.14, ny + 0.34, rw - 0.26, 0.44, text=d, font_size=7.4, color=C_TEXT, line_spacing=1.20, margin=(0, 0, 0, 0))
+        ny += 0.94
 
 
-def build_slide_06_alignment(prs: Presentation) -> None:
+def build_slide_05_principle(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="内部自注意力单调对齐让帧级异常峰精准映射回错词区间",
-        subtitle="拒绝外部强制对齐器引入的跨模型失配，直接从同一 AR TTS 注意力子矩阵中用动态规划求解最优映射 π*",
-        page_num=6,
+        title="原理一步看懂：让冻结的 CosyVoice2 逐帧核对，读不像就亮红灯",
+        tldr="把候选文字和真实原声一起喂进冻结的 CosyVoice2，它每一帧输出一个“违和度”分数，分越高越可疑。",
+        page_num=5,
         chapter_idx=1,
-        viewpoint_label="核心技巧｜",
-        viewpoint_text="“同源对齐 + 帧级局部峰”让 READ 不止能打分，更能像热力图一样告诉工程师“到底错在哪个词、漏在哪一秒”。",
+        takeaway="一分训练都没做，只靠把现成语音合成模型“倒过来检查概率”，就得到了一条精准到帧的报警曲线。",
     )
 
-    # Left column: Eq (3) & Eq (4) + internal DP diagram
-    lx, lw = MARGIN_X, 5.35
-    add_rect(slide, lx, 1.18, lw, 5.20, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
-    add_rect(slide, lx, 1.18, lw, 0.36, fill=C_NAVY, border=None)
-    add_textbox(slide, lx + 0.16, 1.18, lw - 0.32, 0.36, text="同源单调对齐：从 Speech→Text 注意力提取 π*",
-                font_size=9.2, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    # Top native plain-language pipeline diagram
+    add_rect(slide, MARGIN_X, 1.24, CONTENT_W, 2.38, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
+    add_textbox(slide, MARGIN_X + 0.20, 1.35, 8.0, 0.26, text="READ 工作三步走（免训练，喂进去就出报警曲线）",
+                font_size=9.5, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
 
-    steps = [
-        ("Step 1 · 截取因果注意力子矩阵", "拼接序列长度 T+N（N 个文本 token 在前、T 个语音 token 在后）。从全矩阵 (T+N)×(T+N) 中取出语音→文本子块 A ∈ ℝ^{T×N}，其中 A_{t,n} 表示语音帧 t 对文本词 n 的关注度。"),
-        ("Step 2 · 动态规划求解单调映射（Eq. 3）", "约束 π(t+1) ≥ π(t)，边界 π(1)=1, π(T)=N：\nπ* = argmax_{π∈M} Σ_{t=1}^T A_{t, π(t)}\n确保严格单调、同源一致，零外部模型依赖。"),
-        ("Step 3 · 聚合成任意文本片段差异（Eq. 4）", "READ^text_{[n₁, n₂]} = Σ_{t: n₁ ≤ π*(t) ≤ n₂} READₜ\n任意单词、短语或争议区间均可直接获得精确的声学差异得分。"),
+    boxes = [
+        ("① 准备两样输入", "候选识别文字  +  真实原录音", "文字来自任意识别模型；\n原录音先转成离散语音片段", C_NAVY),
+        ("② 冻结 CosyVoice2 核对", "照着文字逐帧问“像不像原声”", "不修改合成模型任何权重；\n逐帧算出实际声音出现的概率", C_RED),
+        ("③ 算出“违和度”曲线", "概率越低 → 违和度分数越高", "整句求和就是句子总违和度；\n哪里突然冒尖峰哪里就疑似出错", C_NAVY),
     ]
-    for i, (st, sd) in enumerate(steps):
-        sy = 1.72 + i * 1.14
-        add_rect(slide, lx + 0.18, sy, lw - 0.36, 0.98, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-        add_rect(slide, lx + 0.18, sy, 0.055, 0.98, fill=C_RED if i == 2 else C_NAVY, border=None)
-        add_textbox(slide, lx + 0.32, sy + 0.08, lw - 0.62, 0.24, text=st, font_size=8.7, bold=True,
-                    color=C_RED_DARK if i == 2 else C_NAVY, margin=(0, 0, 0, 0))
-        add_textbox(slide, lx + 0.32, sy + 0.34, lw - 0.62, 0.56, text=sd, font_size=7.9, color=C_TEXT,
-                    line_spacing=1.24, margin=(0, 0, 0, 0))
+    bw, gap = 3.56, 0.62
+    for i, (bt, bs, bd, col) in enumerate(boxes):
+        bx = MARGIN_X + 0.22 + i * (bw + gap)
+        add_rect(slide, bx, 1.74, bw, 1.26, fill=C_WHITE, border=col, border_pt=1.2, rounded=True)
+        add_rect(slide, bx, 1.74, bw, 0.34, fill=col, border=None)
+        add_textbox(slide, bx, 1.74, bw, 0.34, text=bt, font_size=9.0, bold=True, color=C_WHITE,
+                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+        add_textbox(slide, bx + 0.14, 2.18, bw - 0.28, 0.26, text=bs, font_size=8.6, bold=True, color=col,
+                    align=PP_ALIGN.CENTER, margin=(0, 0, 0, 0))
+        add_textbox(slide, bx + 0.14, 2.48, bw - 0.28, 0.44, text=bd, font_size=7.6, color=C_TEXT,
+                    align=PP_ALIGN.CENTER, line_spacing=1.22, margin=(0, 0, 0, 0))
+        if i < 2:
+            add_arrow_right(slide, bx + bw + 0.16, 2.27, 0.30, 0.20, C_RED if i == 0 else C_NAVY)
 
-    # Mini conceptual comparison box: External vs Internal alignment
-    add_rect(slide, lx + 0.18, 5.14, lw - 0.36, 1.06, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.75)
-    add_textbox(slide, lx + 0.30, 5.23, lw - 0.60, 0.22, text="为何弃用外部对齐工具（如 MFA / CTC）？",
-                font_size=8.5, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    add_textbox(slide, lx + 0.30, 5.48, lw - 0.60, 0.64,
-                text="• 外部对齐器来自异构声学模型，与 CosyVoice2 内部 token 边界存在系统性偏移；\n• 直接复用同一 AR TTS 的注意力头，计算零额外开销且实现语义—时间严格自洽，支撑后续段落级精炼。",
-                font_size=7.9, color=C_TEXT, line_spacing=1.24, margin=(0, 0, 0, 0))
+    add_rect(slide, MARGIN_X + 0.22, 3.12, CONTENT_W - 0.44, 0.36, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.6)
+    add_textbox(slide, MARGIN_X + 0.36, 3.12, CONTENT_W - 0.72, 0.36,
+                text="通俗算分公式：某帧违和度 = −对数（按候选文字预测出该帧真声音的概率）  |  全句总违和度 = 所有帧加起来（数字越小越可信！）",
+                font_size=8.2, bold=True, color=C_NAVY, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
-    # Right column: Original Fig 4 + detailed peak-by-peak reading guide
+    # Bottom 4 key feature cards + why CosyVoice2
+    feats = [
+        ("不用标准答案", "零人工标注成本", "完全不碰参考文字，线上真实录音直接就能打分筛选", C_NAVY),
+        ("精确到每一帧", "哪秒错哪秒亮灯", "不像笼统打总分，它能画出整段音频的异常尖峰曲线", C_RED),
+        ("不挑识别模型", "即插即用真通用", "不管候选来自 Whisper、Qwen 还是其他模型都能一视同仁", C_NAVY),
+        ("噪音越大越灵", "专治难听录音", "越是嘈杂容易错的地方，正确与错误候选的差距越明显", C_RED),
+    ]
+    fw = (CONTENT_W - 0.45) / 4
+    for i, (t, s, d, col) in enumerate(feats):
+        fx = MARGIN_X + i * (fw + 0.15)
+        add_rect(slide, fx, 3.80, fw, 1.46, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, fx, 3.80, fw, 0.055, fill=col, border=None)
+        add_textbox(slide, fx + 0.16, 4.00, fw - 0.32, 0.28, text=t, font_size=10.6, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, fx + 0.16, 4.32, fw - 0.32, 0.24, text=s, font_size=8.4, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, fx + 0.16, 4.60, fw - 0.32, 0.56, text=d, font_size=7.7, color=C_TEXT, line_spacing=1.24, margin=(0, 0, 0, 0))
+
+    add_rect(slide, MARGIN_X, 5.42, CONTENT_W, 0.96, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+    add_rect(slide, MARGIN_X, 5.42, 0.065, 0.96, fill=C_NAVY, border=None)
+    add_textbox(slide, MARGIN_X + 0.20, 5.52, CONTENT_W - 0.36, 0.24, text="为什么专门挑 CosyVoice2 当“听音裁判”？",
+                font_size=9.1, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    add_textbox(slide, MARGIN_X + 0.20, 5.80, CONTENT_W - 0.36, 0.46,
+                text="因为 CosyVoice2 使用的是“抓重点词意”的离散语音编码，天生把注意力放在“说了什么字”而不是背景细碎杂音上——这让它在吵闹环境里依然死死盯住发音对不对，而且中英文混语原生支持，拿来即用。",
+                font_size=8.2, color=C_TEXT, line_spacing=1.24, margin=(0, 0, 0, 0))
+
+
+def build_slide_06_localization(prs: Presentation) -> None:
+    slide = prs.slides.add_slide(prs.slide_layouts[6])
+    add_slide_chrome(
+        slide,
+        title="定位错词：借模型自带的“注意力路线图”，把尖峰贴回具体字",
+        tldr="不用额外装对齐插件，直接读合成模型内部的注意力图就能找到哪个词读得最别扭，一眼揪出漏词和错词。",
+        page_num=6,
+        chapter_idx=1,
+        takeaway="哪里出错哪里亮尖峰——READ 不只是给整句打分，更像声学界的“错字荧光笔”。",
+    )
+
+    lx, lw = MARGIN_X, 5.05
+    steps = [
+        ("第 1 步 · 借用自带的“注意力路线图”", C_NAVY,
+         "CosyVoice2 在核对文字和声音时，内部本来就记着“这一秒声音主要盯着哪个字”的权重表，直接取出来就行，不需要任何额外计算。"),
+        ("第 2 步 · 画一条只往前走的对齐线", C_RED,
+         "因为人说话总是有先后顺序的，用简单的动态规划方法找一条“从头到尾只往前、不倒退”的最佳路线，把每一帧声音稳稳挂到对应文字上。"),
+        ("第 3 步 · 按词或按片段把违和度加起来", C_NAVY,
+         "想知道某一个词或某一段话听起来靠不靠谱，只要把挂在这个词下面的所有帧违和度加起来——分越高，出错概率越大。"),
+    ]
+    sy = 1.24
+    for t, col, d in steps:
+        add_rect(slide, lx, sy, lw, 1.24, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, lx, sy, 0.06, 1.24, fill=col, border=None)
+        add_textbox(slide, lx + 0.16, sy + 0.12, lw - 0.30, 0.24, text=t, font_size=9.2, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, lx + 0.16, sy + 0.42, lw - 0.30, 0.72, text=d, font_size=7.9, color=C_TEXT, line_spacing=1.25, margin=(0, 0, 0, 0))
+        sy += 1.36
+
+    add_rect(slide, lx, 5.32, lw, 1.06, fill=C_GREEN_BG, border=C_GREEN_TXT, border_pt=0.75)
+    add_textbox(slide, lx + 0.16, 5.42, lw - 0.32, 0.22, text="为什么不另装一个外部对齐软件？",
+                font_size=8.7, bold=True, color=C_GREEN_TXT, margin=(0, 0, 0, 0))
+    add_textbox(slide, lx + 0.16, 5.68, lw - 0.32, 0.62,
+                text="① 外部对齐软件和 CosyVoice2 “不是一家人”，容易时间对不上号；\n② 少装一个依赖包就少一分报错风险，离线部署更干净、更快。",
+                font_size=7.8, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
+
     rx = lx + lw + 0.24
     rw = CONTENT_W - lw - 0.24
     add_image_fit(
         slide, FIG_DIR / "fig4_case_locality.png",
-        rx, 1.18, rw, 3.05,
-        pad=0.08, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="图 4（论文原图）：SPGISpeech 样本上 Qwen2.5-Omni (Hyp 1) 与 Whisper medium (Hyp 2) 的 READₜ 差值曲线。",
-        caption_h=0.25, caption_size=7.3,
+        rx, 1.24, rw, 3.60,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：横轴是说话时间，蓝线是两条候选文字的违和度差。一旦某条漏词或读错，曲线立刻在那半秒窜出醒目尖峰！",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    add_rect(slide, rx, 4.35, rw, 2.03, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-    add_rect(slide, rx, 4.35, rw, 0.33, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.7)
-    add_textbox(slide, rx + 0.16, 4.35, rw - 0.32, 0.33, text="案例逐峰解读：正负尖峰直接指认谁更忠实于语音",
-                font_size=8.8, bold=True, color=C_RED_DARK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-
-    tb = add_textbox(slide, rx + 0.16, 4.78, rw - 0.32, 1.50, margin=(0, 0, 0, 0))
-    peaks = [
-        ("正向尖峰（差值 > 0）：", "Hyp 1 声学差异显著高于 Hyp 2，表明该时段 Hyp 2（Whisper medium）更受语音信号支持。", C_RED_DARK),
-        ("负向尖峰（差值 < 0）：", "Hyp 2 差异显著高于 Hyp 1，表明该时段 Hyp 1（Qwen2.5-Omni）更准确贴合真实发音。", C_NAVY),
-        ("典型错词精准锚定：", "曲线上的 <Del> 漏词区间与 lit / leased 替换错词在时域上激发出高幅值孤立尖峰，通过 π* 可直接回映到文本词。", C_BLACK),
-        ("待解边界：", "论文坦承，当前 READ 峰主要定位“哪里错”，自动区分替换/删除/插入（S/D/I）类型仍待进一步研究。", C_SUB),
-    ]
-    for i, (h, b, col) in enumerate(peaks):
-        add_rich_para(tb.text_frame, [("▪ ", 8.1, True, col), (h, 8.1, True, col), (b, 8.0, False, C_TEXT)],
-                      first=(i == 0), line_spacing=1.22, space_after=4.5)
+    add_rect(slide, rx, 4.98, rw, 1.40, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
+    add_textbox(slide, rx + 0.16, 5.08, rw - 0.32, 0.24, text="看图说话：真实录音 SPGISpeech 上的两处秒级抓包",
+                font_size=8.9, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+    tb = add_textbox(slide, rx + 0.16, 5.38, rw - 0.32, 0.90, margin=(0, 0, 0, 0))
+    for j, (tag, txt) in enumerate([
+        ("抓包 1 · 开头漏词：", "候选 1 漏掉了句首的 “We're”，曲线在最左侧立刻拉出高高的尖峰，精准标出缺词位置。"),
+        ("抓包 2 · 读音错词：", "候选 2 把 “leased” 错写成 “lit”，后面大半句完全一致、曲线贴着零波动，唯独 “lit” 那一小段冒出明显尖峰。"),
+        ("核心启示：", "其他地方都对时信号非常安静，出错处才爆发尖峰——这为后面“只换出错的那一小段”打下了基础。"),
+    ]):
+        add_rich_para(tb.text_frame, [(tag, 7.8, True, C_RED_DARK if j < 2 else C_NAVY), (txt, 7.8, False, C_TEXT)],
+                      first=(j == 0), line_spacing=1.24, space_after=4)
 
 
 def build_slide_07_refinement(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="三粒度精炼机制打通从句级重排到 ROVER 融合的闭环",
-        subtitle="由粗到细提供 Sentence-Level、Segment-Level 与 R+.（ROVER 集成）三种无训练假设精炼策略",
+        title="怎么改错：整句挑最好、争议片段择优拼接、再与投票法联合",
+        tldr="大家看法一致的地方直接保留，吵架的片段按“谁更贴合原声”择优拼接，超过 98% 的合并结果都更贴合原声。",
         page_num=7,
         chapter_idx=1,
-        viewpoint_label="工程巧思｜",
-        viewpoint_text="“争议区间 + 紧随共识区间”的分段规则配合 0.95 基座偏置，在贪心选择下仍让 >98% 的合并输出实现逐段 READ 同步下降。",
+        takeaway="把 READ 当“裁判”既能帮单模型挑整句，又能帮多模型逐段取长补短，最后还能跟传统投票法强强联手。",
     )
 
-    # Top: Original Fig 2 wide banner
     add_image_fit(
         slide, FIG_DIR / "fig2_segment_level.png",
-        MARGIN_X, 1.16, CONTENT_W, 2.38,
-        pad=0.08, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="图 2（论文原图）：Segment-level 片段级系统融合示例——识别多假设间的 DISPUTED 争议区间与 CONSENSUS 共识区间，分段取 READ 最小假设并无缝拼接。",
-        caption_h=0.24, caption_size=7.4,
+        MARGIN_X, 1.24, CONTENT_W, 2.74,
+        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="论文原图大白话解读：三个模型各写了一句话，绿色勾的地方大家意见一样直接留着；黄感叹号的地方吵起来了，按“违和度最低”分别选出最像原声的那半句再拼在一起。",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Bottom: 3 strategy cards
-    cw = (CONTENT_W - 0.36) / 3
-    cards = [
-        ("粒度 1 · 句级重打分", "Sentence-Level (Eq. 5)", C_NAVY,
-         "Score(x^(i) | y) = −READ(x^(i), y)", [
-             "适用：单系统 N-Best（如 Whisper Top-5）或多系统候选整句择优。",
-             "原理：总声学差异越小，代表整条语音在该假设下的条件似然越高。",
-             "优点：零对齐切分风险，实现最简，计算与候选数线性相关。",
-             "局限：若两候选各有局部对错，整句择优无法“取长补短”。",
-         ]),
-        ("粒度 2 · 片段级融合", "Segment-Level (Seg.)", C_RED,
-         "区间 = [争议段] + [紧随共识段]", [
-             "共识定义：不仅文字内容一致，对应的语音时间跨度也必须完全相同。",
-             "局部性假设：争议对自回归声学似然的影响至多延续到下一争议段开始。",
-             "贪心验证：>98% 的拼接输出在每一个片段上同时实现 READ 降低。",
-             "优势：极度抗噪，不依赖任何弱系统的词级投票票数。",
-         ]),
-        ("粒度 3 · 与 ROVER 集成", "Hybrid (R+.)", C_NAVY,
-         "ROVER({Hyp₁..K} ∪ {Seg.})", [
-             "痛点：不同长度片段的 READ 序列不可直接比，难在更细词级直接融合。",
-             "解法：将 READ-Seg 合并句作为“新增候选”与原系统一起送入 ROVER。",
-             "效应：保留 ROVER 词级投票细粒度优势，同时注入声学可靠性偏置。",
-             "效果：清洁英文集全线超越纯 ROVER（如 LS-other 3.18→2.97）。",
-         ]),
+    cols = [
+        ("用法一 · 整句挑最好的", "适合单个识别模型", C_NAVY, [
+            "让同一个模型多吐出前 5 条备选句子；",
+            "每条分别用 CosyVoice2 算一遍总违和度；",
+            "谁的违和度最低（最贴合原声），就选谁当最终答案；",
+            "优点：简单稳健，零风险即插即用。",
+        ]),
+        ("用法二 · 争议片段择优拼接", "适合多个模型合作（最抗噪）", C_RED, [
+            "先标出大家看法一样的“共识区”和吵架的“争议区”；",
+            "切成“一段争议 + 紧随的共识”，逐段挑违和度最小的拼起来；",
+            "实测超过 98% 的合并结果，在每一段都同步更贴合原声；",
+            "极吵时（如 0 分贝）明显碾压单个模型和传统投票。",
+        ]),
+        ("用法三 · 和传统投票法强强联合", "兼顾干净与略吵场景", C_NAVY, [
+            "把“片段拼接出来的新答案”当成一位新成员，和原来各位选手一起送进传统投票法；",
+            "干净场景下它能再压低一点错误率（例如 LibriSpeech-clean 降到 1.49%）；",
+            "相当于既留住了多数人投票的稳定性，又注入了声学核对的把关。",
+        ]),
     ]
-    for i, (t, sub, acc, formula, bullets) in enumerate(cards):
-        cx = MARGIN_X + i * (cw + 0.18)
-        cy = 3.68
-        ch = 2.30
-        add_rect(slide, cx, cy, cw, ch, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-        add_rect(slide, cx, cy, cw, 0.055, fill=acc, border=None)
-        add_textbox(slide, cx + 0.16, cy + 0.14, cw - 0.32, 0.26, text=t, font_size=10.2, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.16, cy + 0.39, cw - 0.32, 0.20, text=sub, font_size=7.6, color=acc, bold=True, margin=(0, 0, 0, 0))
-        add_rect(slide, cx + 0.16, cy + 0.63, cw - 0.32, 0.30, fill=C_RED_PALE if acc == C_RED else C_NAVY_PALE,
-                 border=C_RED_MID if acc == C_RED else C_NAVY_BORDER, border_pt=0.6)
-        add_textbox(slide, cx + 0.20, cy + 0.63, cw - 0.40, 0.30, text=formula, font_size=7.8, bold=True,
-                    color=C_RED_DARK if acc == C_RED else C_NAVY, font_name=FONT_MONO,
-                    align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        tb = add_textbox(slide, cx + 0.16, cy + 1.00, cw - 0.32, 1.22, margin=(0, 0, 0, 0))
-        for j, b in enumerate(bullets):
-            add_rich_para(tb.text_frame, [("▸ ", 7.8, True, acc), (b, 7.8, False, C_TEXT)],
+    cw, gap = (CONTENT_W - 0.36) / 3, 0.18
+    for i, (t, sub, col, pts) in enumerate(cols):
+        cx = MARGIN_X + i * (cw + gap)
+        add_rect(slide, cx, 4.14, cw, 1.72, fill=C_RED_PALE if col == C_RED else C_WHITE,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, cx, 4.14, cw, 0.055, fill=col, border=None)
+        add_textbox(slide, cx + 0.16, 4.28, cw - 0.32, 0.24, text=t, font_size=9.5, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.16, 4.53, cw - 0.32, 0.20, text=sub, font_size=7.4, bold=True, color=C_MUTED, margin=(0, 0, 0, 0))
+        tb = add_textbox(slide, cx + 0.16, 4.78, cw - 0.32, 0.98, margin=(0, 0, 0, 0))
+        for j, pt in enumerate(pts):
+            add_rich_para(tb.text_frame, [("▸ ", 7.6, True, col), (pt, 7.5, False, C_TEXT)],
                           first=(j == 0), line_spacing=1.20, space_after=3.5)
 
-    # Bottom mini strip: 0.95 base system prior bias
-    add_rect(slide, MARGIN_X, 6.08, CONTENT_W, 0.38, fill=C_AMBER_BG, border=C_AMBER_BORDER, border_pt=0.7)
-    tb = add_textbox(slide, MARGIN_X + 0.16, 6.08, CONTENT_W - 0.32, 0.38, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_rect(slide, MARGIN_X, 5.96, CONTENT_W, 0.44, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.75)
+    tb = add_textbox(slide, MARGIN_X + 0.18, 5.96, CONTENT_W - 0.36, 0.44, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
     add_rich_para(tb.text_frame, [
-        ("关键工程技巧 · 基座系统偏置系数 0.95：", 8.4, True, C_AMBER_TXT),
-        ("先按数据集平均 READ 选出最优基座系统，再将其 READ 序列乘以 0.95。这一轻量偏置保留了强系统的基础语言建模能力，只在声学不确定性显著时才让 READ 切换至其他候选。", 8.2, False, C_TEXT),
-    ], first=True, line_spacing=1.10, space_after=0)
+        ("防跑偏小技巧（0.95 主力微偏置）：", 8.4, True, C_NAVY),
+        ("先挑出平时平均违和度最低的最强主力模型，给它的得分打个“九五折”微偏置——声音核对没把握时优先信任主力模型，遇到真错音时才果断切换。", 8.2, False, C_TEXT),
+    ], first=True, line_spacing=1.15, space_after=0)
 
 
-def build_slide_08_correlation(prs: Presentation) -> None:
+def build_slide_08_exp1_corr(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="READ 与真实 WER 强相关，且噪声越重相关性越高",
-        subtitle="定义 READ(hyp,y) − READ(GT,y) > 0.3 的时长占比作为类错误率指标，横跨 4 种信噪比检验度量有效性",
+        title="实证一 · 相关性：声音违和度越高错词越多，而且越吵反而越灵",
+        tldr="违和度指标和真实词错率的相关度从安静的 0.7213 一路涨到极吵 0 分贝的 0.8539，专治嘈杂难听录音。",
         page_num=8,
         chapter_idx=2,
-        viewpoint_label="实证规律｜",
-        viewpoint_text="相关性从清洁语音 0.7213 单调攀升至 0 dB 强噪 0.8539——这恰恰证明当错误由声学主导时，READ 的声学裁判价值最大。",
+        takeaway="当传统打分方法在噪音里纷纷失明时，READ 反而越来越靠谱，这正是它在真实世界最大的价值。",
     )
 
-    # Top full-width crisp Fig 3 scatter plot
     add_image_fit(
         slide, FIG_DIR / "fig3_scatter_corr.png",
-        MARGIN_X, 1.18, CONTENT_W, 3.05,
+        MARGIN_X, 1.24, 7.35, 5.14,
         pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="图 3（论文原图）：WHAM! 加噪下不同 SNR 条件中，READ 差异超阈值（0.3）时长占比与真实 WER 的相关性散点图及回归线。",
-        caption_h=0.24, caption_size=7.3,
+        caption="论文原图大白话解读：横轴是真实词错率，纵轴是“比正确文字违和很多”的时长占比。点越往右上斜着排成一条直线，说明抓错越准！",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Bottom row: 4 correlation progression cards + right insight panel
-    cards = [
-        ("Clean 清洁", "0.7213", "常规干净语音下存在部分词法/拼写差异", C_NAVY),
-        ("SNR = 20 dB", "0.7711", "+0.0498：轻噪下声学误差比重上升", C_NAVY),
-        ("SNR = 10 dB", "0.8015", "+0.0802：突破 0.80 强相关阈值", C_RED_DARK),
-        ("SNR = 0 dB", "0.8539", "+0.1326：极限噪声下高度吻合 WER", C_RED),
+    rx = MARGIN_X + 7.55
+    rw = CONTENT_W - 7.55
+    add_textbox(slide, rx, 1.24, rw, 0.24, text="四种噪声强度下的相关度变化（越接近 1 越准）",
+                font_size=8.7, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+
+    corrs = [
+        ("安静录音", "0.7213", "起步就很强，日常够用", C_NAVY),
+        ("轻噪 20 分贝", "0.7711", "提升 +0.05，开始显威力", C_NAVY),
+        ("中噪 10 分贝", "0.8015", "突破 0.80，优势越拉越大", C_RED_DARK),
+        ("极吵 0 分贝", "0.8539", "噪音和人声一样大时最准！", C_RED),
     ]
-    cw = 1.98
-    gap = 0.14
-    for i, (lbl, rval, note, col) in enumerate(cards):
-        cx = MARGIN_X + i * (cw + gap)
-        add_rect(slide, cx, 4.42, cw, 1.96, fill=C_BG_LIGHT if i < 2 else C_RED_PALE,
-                 border=C_BORDER if i < 2 else C_RED_MID, border_pt=0.8)
-        add_rect(slide, cx, 4.42, cw, 0.055, fill=col, border=None)
-        add_textbox(slide, cx + 0.12, 4.58, cw - 0.24, 0.24, text=lbl, font_size=8.6, bold=True, color=C_SUB, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.12, 4.90, cw - 0.24, 0.44, text=f"r = {rval}", font_size=16.5, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_rect(slide, cx + 0.12, 5.42, cw - 0.24, 0.012, fill=C_BORDER, border=None)
-        add_textbox(slide, cx + 0.12, 5.54, cw - 0.24, 0.68, text=note, font_size=7.9, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
+    cw, ch = (rw - 0.14) / 2, 0.96
+    for i, (lab, val, sub, col) in enumerate(corrs):
+        cx = rx + (i % 2) * (cw + 0.14)
+        cy = 1.56 + (i // 2) * (ch + 0.12)
+        add_rect(slide, cx, cy, cw, ch, fill=C_RED_PALE if i == 3 else C_BG_LIGHT,
+                 border=C_RED_MID if i == 3 else C_BORDER, border_pt=0.8)
+        add_rect(slide, cx, cy, cw, 0.05, fill=col, border=None)
+        add_textbox(slide, cx + 0.10, cy + 0.12, cw - 0.20, 0.22, text=lab, font_size=8.0, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.10, cy + 0.35, cw - 0.20, 0.30, text=val, font_size=15.0, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.10, cy + 0.68, cw - 0.20, 0.20, text=sub, font_size=6.8, color=C_SUB, margin=(0, 0, 0, 0))
 
-    # Right explanation card
-    rx = MARGIN_X + 4 * (cw + gap) + 0.08
-    rw = CONTENT_W - (rx - MARGIN_X)
-    add_rect(slide, rx, 4.42, rw, 1.96, fill=C_WHITE, border=C_NAVY_BORDER, border_pt=0.8)
-    add_rect(slide, rx, 4.42, 0.06, 1.96, fill=C_NAVY, border=None)
-    add_textbox(slide, rx + 0.20, 4.55, rw - 0.34, 0.26, text="深入解读：为何相关系数不是 1.0，却随噪声攀升？",
-                font_size=9.1, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    tb = add_textbox(slide, rx + 0.20, 4.86, rw - 0.34, 1.40, margin=(0, 0, 0, 0))
-    insights = [
-        ("声学误差 vs 词法误差的天然鸿沟：", "清洁语音中很多 WER 源于标点、大小写、同音词或缩写规范差异；这些差异对发音几乎无影响，因此 READ 不将其判为高风险。"),
-        ("强噪下声学主导：", "随着 SNR 从 Clean 降至 0 dB，ASR 失误越来越多来自声学听不清导致的误识/漏识，恰好落入 READ 最敏锐的检测区间。"),
-        ("工程启示：", "READ 天然适合与 LM 或强语言先验模型互补——一个管声学保真，一个管词法流畅。"),
-    ]
-    for i, (h, b) in enumerate(insights):
-        add_rich_para(tb.text_frame, [("▪ ", 8.0, True, C_RED), (h, 8.0, True, C_BLACK), (b, 7.9, False, C_TEXT)],
-                      first=(i == 0), line_spacing=1.20, space_after=4)
+    add_rect(slide, rx, 3.80, rw, 2.58, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
+    add_rect(slide, rx, 3.80, 0.06, 2.58, fill=C_NAVY, border=None)
+    add_textbox(slide, rx + 0.18, 3.92, rw - 0.34, 0.26, text="为什么背景越吵，READ 反而越灵？",
+                font_size=9.5, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    tb = add_textbox(slide, rx + 0.18, 4.26, rw - 0.34, 1.98, margin=(0, 0, 0, 0))
+    for j, (tag, txt) in enumerate([
+        ("原因 1 · 错得更离谱：", "安静时识别模型顶多写错一两个小虚词，声音差得不多；吵闹时它经常乱编一大串不着边际的话，违和度差距瞬间拉满，一眼就能抓现行。"),
+        ("原因 2 · 相关度不是 1 很正常：", "有些错误读音几乎一样（比如同音字或单复数），纯靠声音本来就难分，这时候就需要配合语言习惯来把关——也说明“声学 + 文字”联合打分才是王道。"),
+    ]):
+        add_rich_para(tb.text_frame, [(tag, 8.0, True, C_RED_DARK if j == 0 else C_NAVY), (txt, 7.9, False, C_TEXT)],
+                      first=(j == 0), line_spacing=1.26, space_after=8)
 
 
-def build_slide_09_nbest(prs: Presentation) -> None:
+def build_slide_09_exp2_nbest(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="N-Best 句级重打分全 8 库稳胜 Top-1，最高相对降错 21.46%",
-        subtitle="基于 Whisper large-v3（beam=60 去重取 Top-5），仅凭冻结 CosyVoice2 重排即可深度释放大模型候选列表潜能",
+        title="实证二 · 句级重排：Whisper large-v3 前 5 候选 8 个测试集全赢",
+        tldr="不改识别模型权重、不花一分训练费，只靠 CosyVoice2 重排前 5 候选，最高少错 21.46%。",
         page_num=9,
         chapter_idx=2,
-        viewpoint_label="核心数据｜",
-        viewpoint_text="在混语（TALCS −20.91%）、自发对话（SWBD −20.57%）、演讲（TED3 −19.43%）和财经（SPGI −21.46%）四大真实难集上斩获 ~20% 相对降错。",
+        takeaway="越是真实嘈杂、口语随意的长对话或演讲，前 5 候选里藏着的好答案越多，READ 提分就越猛。",
     )
 
-    # Left: 300 DPI matplotlib chart
     add_image_fit(
         slide, FIG_DIR / "chart_nbest_rescoring.png",
-        MARGIN_X, 1.18, 7.15, 4.95,
-        pad=0.06, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="图：Table 1 可视化 — 上图为 Top-1 / READ / Oracle 绝对错误率，下图为 READ 相对 Top-1 降幅（%）。",
-        caption_h=0.24, caption_size=7.2,
+        MARGIN_X, 1.24, 7.35, 5.14,
+        pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
+        caption="图：Whisper large-v3 默认选第一条，vs READ 重排选最优条，vs 理论最好上限。下面红柱代表真实对话和演讲场景直降约两成错误！",
+        caption_h=0.30, caption_size=7.0,
     )
 
-    # Right: Native Table 1 + takeaways
-    rx = MARGIN_X + 7.35
-    rw = CONTENT_W - 7.35
-    add_textbox(slide, rx, 1.18, rw, 0.26, text="表 1：N-Best 句级重打分完整实测（%）",
-                font_size=9.2, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+    rx = MARGIN_X + 7.55
+    rw = CONTENT_W - 7.55
+    add_textbox(slide, rx, 1.24, rw, 0.24, text="8 个测试集重排成绩明细（%，* 为中英混语）",
+                font_size=8.6, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
 
-    headers = ["数据集", "Top-1", "READ", "相对变化", "Oracle"]
-    tdata = [
-        ["LS-clean", "2.06", "1.91", "−7.28%", "1.15"],
-        ["LS-other", "3.66", "3.48", "−4.92%", "2.15"],
+    headers = ["测试集", "默认第一", "READ 重排", "相对变化", "理论上限"]
+    rows = [
+        ["LibriSpeech-clean", "2.06", "1.91", "−7.28%", "1.15"],
+        ["LibriSpeech-other", "3.66", "3.48", "−4.92%", "2.15"],
         ["VCTK-noisy", "7.41", "7.19", "−2.97%", "6.14"],
-        ["ASRU-test*", "9.96", "9.67", "−2.91%", "6.20"],
-        ["TALCS-test*", "18.94", "14.98", "−20.91%", "13.07"],
-        ["SWBD-test", "15.02", "11.93", "−20.57%", "10.51"],
+        ["ASRU*", "9.96", "9.67", "−2.91%", "6.20"],
         ["TEDLIUM3", "4.22", "3.40", "−19.43%", "2.71"],
-        ["SPGI-val", "4.24", "3.33", "−21.46%", "2.15"],
+        ["SPGISpeech", "4.24", "3.33", "−21.46%", "2.15"],
+        ["SWBD 对话", "15.02", "11.93", "−20.57%", "10.51"],
+        ["TALCS* 混语", "18.94", "14.98", "−20.91%", "13.07"],
     ]
-    tbl_sh = slide.shapes.add_table(len(tdata) + 1, 5, Inches(rx), Inches(1.48), Inches(rw), Inches(2.86))
+    tbl_sh = slide.shapes.add_table(len(rows) + 1, 5, Inches(rx), Inches(1.52), Inches(rw), Inches(2.94))
     tbl = tbl_sh.table
-    cw_t = [1.28, 0.80, 0.80, 1.16, 0.983]
-    for ci, w in enumerate(cw_t):
+    for ci, w in enumerate([1.48, 0.80, 0.84, 0.88, 0.823]):
         tbl.columns[ci].width = Inches(w)
-
-    tbl.rows[0].height = Inches(0.34)
+    tbl.rows[0].height = Inches(0.32)
     for ci, h in enumerate(headers):
-        style_table_cell(tbl.cell(0, ci), h, size=7.8, bold=True, color=C_WHITE, bg=C_NAVY,
+        style_table_cell(tbl.cell(0, ci), h, size=7.1, bold=True, color=C_WHITE, bg=C_NAVY,
                          align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER, border_hex="1F3A5F", pad_lr=0.03)
-    for ri, row in enumerate(tdata):
-        big_win = ri >= 4
-        tbl.rows[ri + 1].height = Inches(0.315)
-        bg = C_RED_PALE if big_win else (C_BG_LIGHT if ri % 2 == 1 else C_WHITE)
-        for ci, val in enumerate(row):
+    for ri, rdata in enumerate(rows):
+        tbl.rows[ri + 1].height = Inches(0.327)
+        hi = ri >= 4
+        for ci, val in enumerate(rdata):
             style_table_cell(
-                tbl.cell(ri + 1, ci), val, size=7.8,
-                bold=(ci in (0, 2, 3) and big_win) or (ci == 2),
-                color=C_RED_DARK if (ci in (2, 3) and big_win) else (C_NAVY if ci == 2 else C_TEXT),
-                bg=bg, align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER,
-                border_hex="F6C8CA" if big_win else "D9D9D9", pad_lr=0.03
+                tbl.cell(ri + 1, ci), val, size=7.2,
+                bold=(hi and ci in (2, 3)) or ci == 0,
+                color=C_RED_DARK if (hi and ci in (2, 3)) else C_TEXT,
+                bg=C_RED_PALE if hi else (C_BG_LIGHT if ri % 2 == 1 else C_WHITE),
+                align=PP_ALIGN.LEFT if ci == 0 else PP_ALIGN.CENTER,
+                border_hex="F6C8CA" if hi else "D9D9D9", pad_lr=0.03
             )
 
-    # Note under table (strictly clear of bottom edge: 1.48 + 2.86 = 4.34)
-    add_rect(slide, rx, 4.46, rw, 1.44, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
-    add_textbox(slide, rx + 0.14, 4.56, rw - 0.28, 0.24, text="关键观察：为什么后 4 个难集降幅猛增 4–7 倍？",
-                font_size=8.6, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
-    tb = add_textbox(slide, rx + 0.14, 4.82, rw - 0.28, 1.00, margin=(0, 0, 0, 0))
-    obs = [
-        "在 TALCS（中英混语）、SWBD（电话口语）、TED3（长演讲）、SPGI（专有名词）中，Whisper 的 Top-1 与第 2~5 候选错误率非常接近甚至倒挂（如 TALCS 2nd 18.56% < 1st 18.94%）。",
-        "此时解码器内部打分难以区分孰优孰劣，而 READ 凭借真实声学似然精准捞出被埋没的更优候选。",
-    ]
-    for i, o in enumerate(obs):
-        add_rich_para(tb.text_frame, [("▸ ", 7.8, True, C_RED), (o, 7.8, False, C_TEXT)],
-                      first=(i == 0), line_spacing=1.20, space_after=4)
-
-    add_textbox(slide, rx, 5.96, rw, 0.24, text="注：* 为中英代码切换数据集 Mixed Error Rate (MER)；其余为 WER。",
-                font_size=7.1, color=C_MUTED, margin=(0, 0, 0, 0))
-
-    # Bottom takeaway strip on left under chart? Keep clean breathing room at 6.13 -> 6.60.
-    add_rect(slide, MARGIN_X, 6.20, CONTENT_W, 0.30, fill=C_BG_GRAY, border=C_BORDER, border_pt=0.6)
-    add_textbox(slide, MARGIN_X + 0.14, 6.20, CONTENT_W - 0.28, 0.30,
-                text="对照基线：Whisper large-v3 仍保留大量 Oracle 空间（如 SPGI-val 3.33% → 2.15%），说明更细粒度片段级融合与更强声学评分器仍有进一步下探潜力。",
-                font_size=7.6, color=C_SUB, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_rect(slide, rx, 4.62, rw, 1.76, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.8)
+    add_textbox(slide, rx + 0.16, 4.74, rw - 0.32, 0.24, text="为什么这 4 个真实测试集暴降约 20%？",
+                font_size=8.9, bold=True, color=C_NAVY, margin=(0, 0, 0, 0))
+    add_textbox(slide, rx + 0.16, 5.04, rw - 0.32, 1.24,
+                text="• 在自然对话（SWBD）、中英混语（TALCS）、公开演讲（TEDLIUM3）和财经录音（SPGISpeech）里，Whisper 自己的第 1 名经常输给第 2～5 名；\n• READ 靠真实声音一一把关，把藏在后面的正确句子稳稳捞回第 1 名——TALCS 甚至把“默认与理想上限”之间近 7 成差距直接填平！",
+                font_size=7.7, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
 
 
-def build_slide_10_syscomb_noise(prs: Presentation) -> None:
+def build_slide_10_exp3_comb(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="异构融合兼顾清洁与极噪：0 dB 下全线压制单系统与 ROVER",
-        subtitle="联合 Whisper large-v3 / Whisper medium / NVIDIA NeMo / Qwen2.5-Omni 四大异构架构的清洁与噪声压力测试",
+        title="实证三 · 多模型合作：干净场景刷新低，0 分贝极吵全线逆转崩盘",
+        tldr="四个不同架构模型合作时，传统投票法一遇中英混语或极吵就崩，READ 片段拼接却在 0 分贝 8 集全赢。",
         page_num=10,
         chapter_idx=2,
-        viewpoint_label="核心发现｜",
-        viewpoint_text="清洁场景用 R+. 兼顾词级投票与声学偏置（英文库全刷新低）；强噪或混语场景直接用 READ-Seg 规避脆弱系统对 ROVER 的投票污染。",
+        takeaway="干净场景联合投票、吵闹和混语交给 READ 片段拼接，能把多模型合作的优势榨到极致。",
     )
 
-    # Dual charts side by side
-    cw_img = (CONTENT_W - 0.24) / 2
+    hw = (CONTENT_W - 0.24) / 2
     add_image_fit(
         slide, FIG_DIR / "chart_syscomb_clean.png",
-        MARGIN_X, 1.18, cw_img, 3.88,
+        MARGIN_X, 1.24, hw, 3.84,
         pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="左图（Table 2）：清洁场景下 R+. 在 LS-clean (1.49%) / LS-other (2.97%) / VCTK (1.52%) 创最优；READ-Seg 在混语 TALCS (8.22%) 碾压 ROVER (20.84%)。",
-        caption_h=0.30, caption_size=7.1,
+        caption="左图：干净录音合作（Whisper large-v3 / medium + NVIDIA NeMo + Qwen2.5-Omni）。中英混语 TALCS 上传统投票崩到 20.84%，READ 压到 8.22%。",
+        caption_h=0.34, caption_size=6.9,
     )
     add_image_fit(
         slide, FIG_DIR / "chart_noisy_robustness.png",
-        MARGIN_X + cw_img + 0.24, 1.18, cw_img, 3.88,
+        MARGIN_X + hw + 0.24, 1.24, hw, 3.84,
         pad=0.05, frame_border=C_BORDER, frame_fill=C_WHITE,
-        caption="右图（Table 3）：0 dB 下 ROVER 全线崩盘（LS-clean 飙升至 11.53%），而 READ-Seg 8/8 击败最优单系统；SNR 越低，相对优势曲线越陡峭。",
-        caption_h=0.30, caption_size=7.1,
+        caption="右图：0 分贝极吵（人声和噪声一样响）时，READ 片段拼接 8 个测试集全部反超最强单模型和传统投票法，而且越吵领先越多。",
+        caption_h=0.34, caption_size=6.9,
     )
 
-    # Bottom compact summary cards comparing key regimes
-    b_y = 5.18
-    b_h = 1.24
-    c_w = (CONTENT_W - 0.36) / 3
     cards = [
-        ("场景 A · 清洁英文（选 R+.）", C_NAVY,
-         "LS-clean 1.49% | LS-other 2.97% | VCTK 1.52%",
-         "四系统均较强时，ROVER 词级投票本身有效；注入 READ-Seg 候选形成 R+. 后进一步稳定压低 WER，无一例退化。"),
-        ("场景 B · 混语/差距悬殊（选 READ-Seg）", C_RED,
-         "TALCS: 8.22% vs 20.84% (ROVER) | ASRU: 7.27%",
-         "NeMo 在 TALCS 高达 44.47%，直接拖垮 ROVER 投票；READ-Seg 凭声学差异自动隔离脆弱系统，反超最优单系统 Qwen2.5-Omni (9.21%)。"),
-        ("场景 C · 0 dB 强噪声（选 READ-Seg）", C_RED_DARK,
-         "LS-c: 4.87% (−28.5% vs Best) | TALCS: 30.03%",
-         "SNR 20→10→0 dB 过程中，ROVER 平均误差暴涨，而 READ-Seg 凭 CosyVoice2 稳定声学先验全面守住并拓宽领先幅度。"),
+        ("干净英语：联合投票创新低", C_NAVY,
+         "“传统投票 + READ 联合”在英文库刷新最佳：\nLibriSpeech-clean 1.49% · other 2.97% · VCTK-noisy 1.52%。"),
+        ("中英混语：碾压传统投票崩盘", C_RED,
+         "干净 TALCS 混语：传统投票 20.84% vs READ 片段拼接 8.22%；\n0 分贝极吵 TALCS：传统投票 46.31% vs READ 30.03%（少错 35.2%）。"),
+        ("0 分贝极吵：8 集全线逆转", C_RED,
+         "LibriSpeech-clean 从单模型 6.81% / 投票 11.53% 压到 4.87%（比投票少错 57.8%）；8 个库全部排第一，真正越吵越稳。"),
     ]
-    for i, (ttl, col, stat, body) in enumerate(cards):
-        cx = MARGIN_X + i * (c_w + 0.18)
-        add_rect(slide, cx, b_y, c_w, b_h, fill=C_WHITE if i == 0 else C_RED_PALE,
-                 border=C_NAVY_BORDER if i == 0 else C_RED_MID, border_pt=0.8)
-        add_rect(slide, cx, b_y, 0.055, b_h, fill=col, border=None)
-        add_textbox(slide, cx + 0.15, b_y + 0.09, c_w - 0.25, 0.22, text=ttl, font_size=8.5, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.15, b_y + 0.33, c_w - 0.25, 0.22, text=stat, font_size=7.6, bold=True, color=C_BLACK, font_name=FONT_MONO, margin=(0, 0, 0, 0))
-        add_textbox(slide, cx + 0.15, b_y + 0.58, c_w - 0.25, 0.58, text=body, font_size=7.5, color=C_TEXT, line_spacing=1.20, margin=(0, 0, 0, 0))
+    cw = (CONTENT_W - 0.36) / 3
+    for i, (t, col, d) in enumerate(cards):
+        cx = MARGIN_X + i * (cw + 0.18)
+        add_rect(slide, cx, 5.26, cw, 1.14, fill=C_RED_PALE if col == C_RED else C_BG_LIGHT,
+                 border=C_RED_MID if col == C_RED else C_BORDER, border_pt=0.8)
+        add_rect(slide, cx, 5.26, cw, 0.05, fill=col, border=None)
+        add_textbox(slide, cx + 0.14, 5.40, cw - 0.28, 0.24, text=t, font_size=9.2, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, cx + 0.14, 5.68, cw - 0.28, 0.62, text=d, font_size=7.6, color=C_TEXT, line_spacing=1.24, margin=(0, 0, 0, 0))
 
 
-def build_slide_11_aispeech(prs: Presentation) -> None:
+def build_slide_11_industrial(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="从学术指标到工业榜首：READ 在思必驰双轨 ASR 的演化落地",
-        subtitle="同一研究团队（SJTU X-LANCE × AISpeech）将论文原型直接推进至 HF Open ASR Leaderboard 第一名生产系统",
+        title="工业落地：从论文到思必驰全球开源第一的“双引擎”进化",
+        tldr="思必驰把 READ 一鱼两吃：轻量版练进模型肚子实现零耗时，旗舰版升级成正反双向联合打分拿下双料第一。",
         page_num=11,
         chapter_idx=2,
-        viewpoint_label="产业验证｜",
-        viewpoint_text="READ 已从零训练后处理工具进化为“RL 训练奖励 + 双向贝叶斯 WCN 融合 + 三源声学参考”的工业核心引擎。",
-        footer_source="来源：AISpeech/aispeech-ASR-1206-hf Model Card、aispeech-ASR-pro-1212-hf Technical Report 及 Open ASR Leaderboard (2026-12)",
+        takeaway="论文里一个聪明的离线校验指标，经过工程化演化就能变成登顶全球榜单的杀手锏。",
     )
 
-    # Top: Evolution flow banner (Academic -> Track 1 -> Track 2)
-    bx_y = 1.24
-    # Left box: Academic READ
-    add_rect(slide, MARGIN_X, bx_y, 2.75, 3.65, fill=C_BG_LIGHT, border=C_BORDER_STRONG, border_pt=0.9)
-    add_rect(slide, MARGIN_X, bx_y, 2.75, 0.40, fill=C_NAVY, border=None)
-    add_textbox(slide, MARGIN_X + 0.12, bx_y, 2.51, 0.40, text="学术原型 · READ (2026.06)",
-                font_size=9.2, bold=True, color=C_WHITE, align=PP_ALIGN.CENTER, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    tb = add_textbox(slide, MARGIN_X + 0.16, bx_y + 0.54, 2.43, 2.95, margin=(0, 0, 0, 0))
-    for j, (h, d) in enumerate([
-        ("TTS 引擎：", "冻结 CosyVoice2"),
-        ("核心信号：", "单向逆向声学似然 −log P_TTS(y|x)"),
-        ("用法：", "N-Best 重打分、片段级融合与 R+."),
-        ("验证边界：", "零训练即插即用，0 dB 显著反超 ROVER"),
-    ]):
-        add_rich_para(tb.text_frame, [(h, 8.2, True, C_NAVY), (d, 8.1, False, C_TEXT)],
-                      first=(j == 0), line_spacing=1.28, space_after=9)
+    # Evolution diagram: paper -> two industrial tracks
+    px, pw = MARGIN_X, 3.65
+    add_rect(slide, px, 1.24, pw, 3.66, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.85)
+    add_rect(slide, px, 1.24, pw, 0.36, fill=C_NAVY, border=None)
+    add_textbox(slide, px + 0.16, 1.24, pw - 0.32, 0.36, text="论文原型 · READ（2026 年中）",
+                font_size=9.2, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_textbox(slide, px + 0.20, 1.78, pw - 0.40, 2.90,
+                text="• 裁判模型：冻结 CosyVoice2\n\n• 核心动作：照着候选字逐帧计算原声违和度\n\n• 主要用法：单模型前 5 候选重排、多模型争议片段择优拼接\n\n• 已验证亮点：免训练最高少错 21.46%，0 分贝极吵稳赢传统投票法",
+                font_size=8.3, color=C_TEXT, line_spacing=1.32, margin=(0, 0, 0, 0))
 
-    add_arrow_right(slide, MARGIN_X + 2.86, bx_y + 1.00, 0.30, 0.18, C_NAVY)
-    add_arrow_right(slide, MARGIN_X + 2.86, bx_y + 2.50, 0.30, 0.18, C_RED)
+    add_arrow_right(slide, px + pw + 0.16, 2.24, 0.32, 0.20, C_NAVY)
+    add_arrow_right(slide, px + pw + 0.16, 3.84, 0.32, 0.20, C_RED)
 
-    # Middle-Right: Two stacked industrial tracks
-    tx = MARGIN_X + 3.26
-    tw = CONTENT_W - 3.26
+    rx = px + pw + 0.64
+    rw = CONTENT_W - pw - 0.64
 
-    # Track 1: 1206-hf
-    add_rect(slide, tx, bx_y, tw, 1.56, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.9)
-    add_rect(slide, tx, bx_y, 0.08, 1.56, fill=C_NAVY, border=None)
-    add_pill(slide, tx + 0.22, bx_y + 0.16, 1.85, 0.24, "训练端落地 · RL 奖励信号", fg=C_WHITE, bg=C_NAVY, border=C_NAVY, font_size=7.0)
-    add_textbox(slide, tx + 2.20, bx_y + 0.14, 5.8, 0.28, text="AISpeech/aispeech-ASR-1206-hf（2.04B · Qwen3-ASR 底座）",
-                font_size=10.3, bold=True, color=C_BLACK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-    add_textbox(slide, tx + 0.22, bx_y + 0.52, tw - 0.42, 0.90,
-                text="• 在监督微调（SFT）之后引入 GSPO 强化学习阶段，采用复合奖励函数：将传统 WER 文本奖励与 READ 声学差异奖励相结合。\n• 直接把“忠实于声音”的约束反传至端到端 Audio-LLM 参数中，无需推理期额外调用 TTS 即可内化声学接地能力。\n• 作为后续 20.39B 旗舰级联系统的核心 Stage-1 一致性锚点与 Stage-3 前向 NLL 评分主干。",
-                font_size=8.2, color=C_TEXT, line_spacing=1.30, margin=(0, 0, 0, 0))
+    add_rect(slide, rx, 1.24, rw, 1.72, fill=C_NAVY_PALE, border=C_NAVY_BORDER, border_pt=0.85)
+    add_rect(slide, rx, 1.24, 0.07, 1.72, fill=C_NAVY, border=None)
+    add_pill(slide, rx + 0.20, 1.40, 1.98, 0.24, "训练端 · 零额外推理耗时", fg=C_WHITE, bg=C_NAVY, border=C_NAVY, font_size=7.0)
+    add_textbox(slide, rx + 2.30, 1.38, rw - 2.48, 0.28, text="aispeech-ASR-1206（基于 Qwen3-ASR，20.4 亿）",
+                font_size=9.5, bold=True, color=C_NAVY, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_textbox(slide, rx + 0.20, 1.78, rw - 0.38, 1.04,
+                text="• 在强化学习阶段，把“词错率高低”和“READ 反向听音校验分”绑成双奖励老师，直接练进主力模型权重里；\n• 上线干活时完全不用再跑语音合成模型——既享受到听音校验的好处，又能以 1 秒处理 290 秒音频的超高速度独立部署（Apache-2.0 可商用）。",
+                font_size=8.1, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
 
-    # Track 2: pro-1212-hf
-    t2y = bx_y + 1.74
-    add_rect(slide, tx, t2y, tw, 1.91, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.9)
-    add_rect(slide, tx, t2y, 0.08, 1.91, fill=C_RED, border=None)
-    add_pill(slide, tx + 0.22, t2y + 0.16, 2.20, 0.24, "推理端落地 · 双向贝叶斯升级", fg=C_WHITE, bg=C_RED, border=C_RED, font_size=7.0)
-    add_textbox(slide, tx + 2.55, t2y + 0.14, 5.8, 0.28, text="AISpeech/aispeech-ASR-pro-1212-hf（20.39B · 旗舰级联系统）",
-                font_size=10.3, bold=True, color=C_BLACK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_rect(slide, rx, 3.16, rw, 1.74, fill=C_RED_PALE, border=C_RED_MID, border_pt=0.85)
+    add_rect(slide, rx, 3.16, 0.07, 1.74, fill=C_RED, border=None)
+    add_pill(slide, rx + 0.20, 3.32, 1.98, 0.24, "推理端 · 正反双向会诊", fg=C_WHITE, bg=C_RED, border=C_RED, font_size=7.0)
+    add_textbox(slide, rx + 2.30, 3.30, rw - 2.48, 0.28, text="aispeech-ASR-pro-1212（旗舰集成版，203.9 亿）",
+                font_size=9.5, bold=True, color=C_RED_DARK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_textbox(slide, rx + 0.20, 3.70, rw - 0.38, 1.06,
+                text="• 升级成更轻快的 Fun-CosyVoice3（0.5B）做反向听音校验，并与三家不同架构识别模型正向打分联合汇总；\n• 遇到极吵（信噪比低于 5 分贝）再引入三路音频同时验音：0.35×原录音 + 0.40×RE-USE 降噪 + 0.25×Dream-GSR 修复，彻底杜绝生成修复乱编字，干净录音零额外开销。",
+                font_size=8.1, color=C_TEXT, line_spacing=1.28, margin=(0, 0, 0, 0))
 
-    # Two sub-modules inside Track 2
-    sub_w = (tw - 0.56) / 2
-    add_rect(slide, tx + 0.22, t2y + 0.52, sub_w, 1.24, fill=C_WHITE, border=C_RED_MID, border_pt=0.7)
-    add_textbox(slide, tx + 0.34, t2y + 0.60, sub_w - 0.24, 0.22, text="① Quad-Paradigm Bidirectional Bayes-READ",
-                font_size=8.3, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
-    add_textbox(slide, tx + 0.34, t2y + 0.85, sub_w - 0.24, 0.84,
-                text="升级 TTS 为 Fun-CosyVoice3-0.5B；在后验加权 Medoid-Pivot WCN 中融合 3 类前向异构 NLL（Audio-LLM / CTC-LLM / AED）+ 1 路逆向 READ 声学似然，将 Public-7 平均 WER 进一步压低。",
-                font_size=7.7, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
-
-    add_rect(slide, tx + 0.34 + sub_w, t2y + 0.52, sub_w, 1.24, fill=C_WHITE, border=C_RED_MID, border_pt=0.7)
-    add_textbox(slide, tx + 0.46 + sub_w, t2y + 0.60, sub_w - 0.24, 0.22, text="② 低信噪比 Tri-Token READ（SNR < 5 dB）",
-                font_size=8.3, bold=True, color=C_RED_DARK, margin=(0, 0, 0, 0))
-    add_textbox(slide, tx + 0.46 + sub_w, t2y + 0.85, sub_w - 0.24, 0.84,
-                text="联动 TIMUSE / Dream-GSR 生成式修复作为第三声学参考流形（0.35·orig + 0.40·RE-USE + 0.25·Dream-GSR），零幻觉净降错（URGENT2024 6.26→6.24%，GigaSpeech -7 错），清洁语音 0.00s 零开销。",
-                font_size=7.7, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
-
-    # Bottom 4-card industrial takeaway strip
-    stats = [
-        ("4.70%", "HF 开放权重榜首", "公开 9 集平均 WER（2026-12）", C_RED),
-        ("6.89%", "盲测全榜第一", "多数据集真实盲测表现", C_NAVY),
-        ("0.5B TTS", "轻量声学判别器", "Fun-CosyVoice3-0.5B 高效打分", C_RED),
-        ("0.00 s", "清洁语音额外开销", "SNR < 5 dB 才触发 Tri-Token", C_NAVY),
+    kpis = [
+        ("4.70%", "开源榜总第 1 名", "aispeech-ASR-pro-1212 九集平均", C_RED),
+        ("6.89%", "盲测总榜第 1 名", "击败含闭源接口在内的全部 89 家", C_NAVY),
+        ("290 倍速度", "轻量版独立可商用", "把 READ 练进模型 · 零额外耗时", C_RED),
+        ("0.00 秒", "干净语音额外等待", "极吵才开三路验音，兼顾快和准", C_NAVY),
     ]
-    sw = (CONTENT_W - 0.45) / 4
-    for i, (val, lab, sub, col) in enumerate(stats):
-        sx = MARGIN_X + i * (sw + 0.15)
-        add_rect(slide, sx, 5.18, sw, 1.18, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-        add_rect(slide, sx, 5.18, sw, 0.05, fill=col, border=None)
-        add_textbox(slide, sx + 0.14, 5.34, sw - 0.28, 0.36, text=val, font_size=16.5, bold=True, color=col, margin=(0, 0, 0, 0))
-        add_textbox(slide, sx + 0.14, 5.73, sw - 0.28, 0.24, text=lab, font_size=8.6, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, sx + 0.14, 5.98, sw - 0.28, 0.26, text=sub, font_size=7.6, color=C_SUB, margin=(0, 0, 0, 0))
+    kw = (CONTENT_W - 0.45) / 4
+    for i, (val, lab, sub, col) in enumerate(kpis):
+        kx = MARGIN_X + i * (kw + 0.15)
+        add_rect(slide, kx, 5.18, kw, 1.20, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.75)
+        add_rect(slide, kx, 5.18, kw, 0.05, fill=col, border=None)
+        add_textbox(slide, kx + 0.14, 5.34, kw - 0.28, 0.34, text=val, font_size=15.0, bold=True, color=col, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.14, 5.74, kw - 0.28, 0.24, text=lab, font_size=8.5, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, kx + 0.14, 6.02, kw - 0.28, 0.24, text=sub, font_size=7.3, color=C_SUB, margin=(0, 0, 0, 0))
 
 
 def build_slide_12_roadmap(prs: Presentation) -> None:
     slide = prs.slides.add_slide(prs.slide_layouts[6])
     add_slide_chrome(
         slide,
-        title="客观边界与三阶段落地路线图：聚焦高价值场景释放声学红利",
-        subtitle="理清论文明确承认的局限性与推理算力代价，为工程团队提供可执行的分层引入建议",
+        title="局限与落地路线：坦诚看四个边界，分三阶段把红利拿到手",
+        tldr="READ 不是万能药——线上全量硬跑会变慢，最划算的起步是先离线洗脏标注，再按难度触发和练进模型。",
         page_num=12,
         chapter_idx=2,
-        viewpoint_label="总结建议｜",
-        viewpoint_text="不要把 READ 当作所有流量的全量必选模块，而应优先作为“离线数据筛选 + 疑难/低 SNR 路由裁判 + RL 奖励”三把尖刀。",
+        takeaway="先用离线低成本把脏数据洗干净、再把听音标准练进主力模型，是性价比最高的自研落地路径。",
     )
 
-    # Left: 4 honest limitations
     lx, lw = MARGIN_X, 5.55
-    add_rect(slide, lx, 1.18, lw, 5.20, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
-    add_rect(slide, lx, 1.18, lw, 0.38, fill=C_NAVY, border=None)
-    add_textbox(slide, lx + 0.16, 1.18, lw - 0.32, 0.38, text="客观局限与工程边界（需提前防范）",
-                font_size=9.4, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_rect(slide, lx, 1.24, lw, 5.14, fill=C_BG_LIGHT, border=C_BORDER, border_pt=0.8)
+    add_rect(slide, lx, 1.24, lw, 0.36, fill=C_RED, border=None)
+    add_textbox(slide, lx + 0.16, 1.24, lw - 0.32, 0.36, text="工程使用前必须知道的 4 个客观边界",
+                font_size=9.2, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
-    lims = [
-        ("1", "错误类型分辨力有限（S / D / I）", "READ_t 峰值能精准定位“哪里失配”，但论文明确指出其区分替换、删除、插入三种具体错误类型的能力仍有待探索。"),
-        ("2", "长争议区间导致片段级退化", "当多个 ASR 系统在长段语音上连续分歧时，按“争议+共识”切分的段落会过长，segment-level 退化为 sentence-level 选择。"),
-        ("3", "纯声学偏置需语言先验制衡", "READ 本质只反映 P(speech|text)，不含拼写规范与领域词法偏好；工程中必须配合 0.95 基座偏置或与前向 LLM/NLL 融合。"),
-        ("4", "AR TTS Teacher-Forcing 算力开销", "每条候选假设需单独跑一遍 TTS 前向计算；在超低时延实时字幕场景不宜全量串联，更适合离线或条件触发。"),
+    limits = [
+        ("1", "分不清“写错 / 漏字 / 多字”", "违和度尖峰能告诉你“这里不对劲”，但光看尖峰高低还不能自动判别究竟是听错了、漏了还是多出了一个字。"),
+        ("2", "吵架片段太长时会退回整句挑", "如果几个模型几乎整句话都写得不一样，切片拼接就失去了局部精细优势，自动退回整句择优。"),
+        ("3", "只管声音像不像，还得防同音字", "READ 专管声音核对，碰到读音几乎一样的词，仍需搭配 0.95 主力微偏置或语言模型一起把关。"),
+        ("4", "线上全量硬跑会有额外等待", "毕竟要额外跑一遍语音合成模型，不适合高并发所有请求无差别全开，更适合离线或难句按需触发。"),
     ]
-    for i, (num, t, d) in enumerate(lims):
-        ly = 1.72 + i * 1.14
-        add_rect(slide, lx + 0.18, ly, lw - 0.36, 0.99, fill=C_WHITE, border=C_BORDER, border_pt=0.75)
-        add_badge(slide, lx + 0.30, ly + 0.16, num, size=0.26, bg=C_RED if i in (2, 3) else C_NAVY, font_size=9.0)
-        add_textbox(slide, lx + 0.66, ly + 0.14, lw - 0.96, 0.26, text=t, font_size=9.3, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
-        add_textbox(slide, lx + 0.66, ly + 0.44, lw - 0.96, 0.46, text=d, font_size=8.0, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
+    for i, (num, t, d) in enumerate(limits):
+        ly = 1.74 + i * 1.13
+        add_rect(slide, lx + 0.16, ly, lw - 0.32, 1.00, fill=C_WHITE, border=C_RED_MID, border_pt=0.75)
+        add_rect(slide, lx + 0.16, ly, 0.055, 1.00, fill=C_RED, border=None)
+        add_badge(slide, lx + 0.30, ly + 0.18, num, size=0.25, bg=C_RED, font_size=8.6)
+        add_textbox(slide, lx + 0.64, ly + 0.15, lw - 0.92, 0.24, text=t, font_size=8.8, bold=True, color=C_BLACK, margin=(0, 0, 0, 0))
+        add_textbox(slide, lx + 0.64, ly + 0.44, lw - 0.92, 0.48, text=d, font_size=7.6, color=C_TEXT, line_spacing=1.22, margin=(0, 0, 0, 0))
 
-    # Right: 3-phase engineering adoption roadmap
     rx = lx + lw + 0.24
     rw = CONTENT_W - lw - 0.24
-    add_rect(slide, rx, 1.18, rw, 5.20, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
-    add_rect(slide, rx, 1.18, rw, 0.38, fill=C_RED, border=None)
-    add_textbox(slide, rx + 0.16, 1.18, rw - 0.32, 0.38, text="面向业务团队的三阶段工程落地路线图",
-                font_size=9.4, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+    add_rect(slide, rx, 1.24, rw, 5.14, fill=C_WHITE, border=C_BORDER, border_pt=0.8)
+    add_rect(slide, rx, 1.24, rw, 0.36, fill=C_NAVY, border=None)
+    add_textbox(slide, rx + 0.16, 1.24, rw - 0.32, 0.36, text="我们自研语音识别的三阶段落地清单",
+                font_size=9.2, bold=True, color=C_WHITE, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
 
     phases = [
-        ("PHASE 1 · 短期（1–2 周）", "离线数据质检与弱标注清洗", C_NAVY, [
-            "利用开源 CosyVoice2 / 0.5B TTS 零训练接入现有 ASR 流水线；",
-            "针对无真值线上回流音频批量计算 READ，筛除高差异低质伪标签；",
-            "结合 READ_t 峰值定位难例语段，优先补标高价值长尾错误。",
-        ], "预期收益：零训练成本启动声学闭环"),
-        ("PHASE 2 · 中期（1–2 月）", "低信噪比 / 混语条件路由精炼", C_RED, [
-            "以信噪比估计（如 SNR < 5 dB）或候选分歧度作为门控触发器；",
-            "干净稳定句直通省算力；疑难句触发 N-Best / READ-Seg 或 R+.；",
-            "中英混语、车载远场、电话会议等场景收益最显著（参考 -20% 级别）。",
-        ], "预期收益：精度大幅跃升且平均延迟可控"),
-        ("PHASE 3 · 长期（3–6 月）", "双向贝叶斯融合与 RL 奖励内化", C_NAVY, [
-            "效仿 1206-hf：将 READ 作为 GSPO/GRPO 复合奖励，把声学判别力内化进端到端 ASR；",
-            "效仿 pro-1212-hf：构建前向多范式 NLL + 逆向 READ 双向 WCN；",
-            "与前端生成式增强（TIMUSE/Dream-GSR）解耦联动，防幻觉兜底极端噪声。",
-        ], "预期收益：打造抗噪与泛化兼备的新一代 ASR 底座"),
+        ("第一阶段 · 0 到 1 个月", "离线洗脏标注 + 精选好数据", C_RED, [
+            "怎么做：直接用支持中文的 CosyVoice 系列模型给海量伪标注录音算违和度，踢掉明显听错的脏数据。",
+            "花销与收益：几乎零研发成本、不改线上服务，立刻提升训练语料纯净度。",
+        ]),
+        ("第二阶段 · 1 到 3 个月", "只对“吵闹和有争议”难句开启", C_NAVY, [
+            "怎么做：线上先让轻模型快跑；只有信噪比低或前后拿不准的难句，才触发 READ 片段拼接复核。",
+            "花销与收益：八成清晰句子零额外等待，车载、会议和外呼等嘈杂场景大幅降错。",
+        ]),
+        ("第三阶段 · 3 到 6 个月", "把听音标准直接练进主力模型", C_NAVY, [
+            "怎么做：借鉴 aispeech-ASR-1206，把 READ 分数当强化学习奖励直接微调自家 20 亿级主力模型。",
+            "花销与收益：彻底甩掉上线时跑合成模型的负担，做到又快、又准、零额外耗时。",
+        ]),
     ]
-    for i, (tag, ptitle, acc_c, bullets, kpi) in enumerate(phases):
-        py = 1.72 + i * 1.54
-        add_rect(slide, rx + 0.18, py, rw - 0.36, 1.38, fill=C_RED_PALE if i == 1 else C_BG_LIGHT,
-                 border=C_RED_MID if i == 1 else C_BORDER, border_pt=0.8)
-        add_rect(slide, rx + 0.18, py, 0.06, 1.38, fill=acc_c, border=None)
-        add_pill(slide, rx + 0.34, py + 0.12, 1.78, 0.22, tag, fg=C_WHITE,
-                 bg=acc_c, border=acc_c, font_size=6.8)
-        add_textbox(slide, rx + 2.22, py + 0.10, rw - 2.52, 0.26, text=ptitle, font_size=9.5, bold=True,
-                    color=C_BLACK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
-        tb = add_textbox(slide, rx + 0.34, py + 0.40, rw - 0.66, 0.68, margin=(0, 0, 0, 0))
+    for i, (tag, ptitle, col, bullets) in enumerate(phases):
+        py = 1.76 + i * 1.50
+        add_rect(slide, rx + 0.16, py, rw - 0.32, 1.36, fill=C_RED_PALE if i == 0 else C_BG_LIGHT,
+                 border=C_RED_MID if i == 0 else C_BORDER, border_pt=0.8)
+        add_rect(slide, rx + 0.16, py, 0.06, 1.36, fill=col, border=None)
+        add_pill(slide, rx + 0.30, py + 0.14, 1.56, 0.24, tag, fg=C_WHITE, bg=col, border=col, font_size=6.9)
+        add_textbox(slide, rx + 1.96, py + 0.12, rw - 2.24, 0.26, text=ptitle, font_size=9.5, bold=True, color=C_BLACK, valign=MSO_ANCHOR.MIDDLE, margin=(0, 0, 0, 0))
+        tb = add_textbox(slide, rx + 0.30, py + 0.48, rw - 0.58, 0.80, margin=(0, 0, 0, 0))
         for j, b in enumerate(bullets):
-            add_rich_para(tb.text_frame, [("▸ ", 7.6, True, C_RED if i == 1 else C_NAVY), (b, 7.6, False, C_TEXT)],
-                          first=(j == 0), line_spacing=1.18, space_after=2.2)
-        add_textbox(slide, rx + 0.34, py + 1.11, rw - 0.66, 0.20, text=kpi, font_size=7.4, bold=True,
-                    color=C_RED_DARK if i == 1 else C_NAVY, margin=(0, 0, 0, 0))
+            lead, rest = b.split("：", 1)
+            add_rich_para(tb.text_frame, [(f"▸ {lead}：", 8.0, True, col), (rest, 7.9, False, C_TEXT)],
+                          first=(j == 0), line_spacing=1.24, space_after=5)
 
 
-# ---------------------------------------------------------------------------
-# Main
-# ---------------------------------------------------------------------------
 def main() -> None:
     prs = Presentation()
     prs.slide_width = SLIDE_W
     prs.slide_height = SLIDE_H
-
     builders = [
         build_slide_01_cover,
-        build_slide_02_agenda,
-        build_slide_03_challenge,
+        build_slide_02_overview,
+        build_slide_03_motivation,
         build_slide_04_taxonomy,
-        build_slide_05_formulation,
-        build_slide_06_alignment,
+        build_slide_05_principle,
+        build_slide_06_localization,
         build_slide_07_refinement,
-        build_slide_08_correlation,
-        build_slide_09_nbest,
-        build_slide_10_syscomb_noise,
-        build_slide_11_aispeech,
+        build_slide_08_exp1_corr,
+        build_slide_09_exp2_nbest,
+        build_slide_10_exp3_comb,
+        build_slide_11_industrial,
         build_slide_12_roadmap,
     ]
     for fn in builders:
         fn(prs)
-
-    # Confirm strictly zero speaker notes
     prs.save(str(OUT_PPTX))
-    print(f"[OK] Built {OUT_PPTX} ({len(prs.slides)} slides, {OUT_PPTX.stat().st_size//1024} KB)")
+    print(f"[OK] Built {OUT_PPTX} ({len(prs.slides)} slides, {OUT_PPTX.stat().st_size // 1024} KB)")
 
 
 if __name__ == "__main__":
