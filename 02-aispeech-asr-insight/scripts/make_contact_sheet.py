@@ -15,24 +15,24 @@ def main() -> None:
     if not slides:
         raise SystemExit("No slide-XX.png files found in preview/")
 
-    cols, rows = 3, 4
-    tw, th = 640, 360
-    pad_x, pad_y = 24, 38
-    margin = 28
+    cols, rows = 4, 4
+    tw, th = 560, 315
+    pad_x, pad_y = 22, 36
+    margin = 26
 
     canvas_w = margin * 2 + cols * tw + (cols - 1) * pad_x
-    canvas_h = margin * 2 + rows * th + (rows - 1) * pad_y + 32
+    canvas_h = margin * 2 + rows * th + (rows - 1) * pad_y + 34
     sheet = Image.new("RGB", (canvas_w, canvas_h), (244, 245, 247))
     draw = ImageDraw.Draw(sheet)
 
     try:
-        font = ImageFont.truetype("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 16)
+        font = ImageFont.truetype("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 15)
         title_font = ImageFont.truetype("/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", 20)
     except Exception:
         font = ImageFont.load_default()
         title_font = font
 
-    draw.text((margin, 14), "AISpeech 思必驰 ASR 完整洞察报告 — 12 页总览质检（Contact Sheet）",
+    draw.text((margin, 14), "AISpeech 思必驰 ASR 深度洞察报告 — 16 页总览质检（Contact Sheet）",
               fill=(17, 17, 17), font=title_font)
 
     for idx, sp in enumerate(slides[:cols * rows]):
