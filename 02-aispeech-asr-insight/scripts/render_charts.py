@@ -118,7 +118,7 @@ def render_leaderboard_overview() -> None:
     x = np.arange(len(groups))
     w = 0.34
 
-    b1 = ax1.bar(x - w / 2, v1206, w, color=NAVY, label="单模型轻量版（20.4 亿参数）")
+    b1 = ax1.bar(x - w / 2, v1206, w, color=NAVY, label="单模型轻量版（基于 Qwen3-ASR，20.4 亿）")
     b2 = ax1.bar(x + w / 2, v1212, w, color=RED, label="旗舰集成版（203.9 亿参数）")
 
     for rect, val in zip(b1, v1206):
@@ -185,7 +185,7 @@ def render_leaderboard_overview() -> None:
     ax2.spines["bottom"].set_color("#BFBFBF")
     ax2.tick_params(axis="y", labelsize=8.0, colors=TEXT_SUB)
 
-    fig.legend([b1[0], b2[0]], ["单模型轻量版（20.4 亿参数）", "旗舰集成版（203.9 亿参数）"],
+    fig.legend([b1[0], b2[0]], ["单模型轻量版（基于 Qwen3-ASR，20.4 亿）", "旗舰集成版（203.9 亿参数）"],
                loc="upper center", bbox_to_anchor=(0.5, 0.925), ncol=2, frameon=False, fontsize=9.0)
     fig.text(0.5, 0.968, "思必驰双版本在国际公开英语语音识别排行榜的成绩对比（数字越低越准）",
              ha="center", va="center", fontsize=11.6, fontweight="bold", color="#111111")
